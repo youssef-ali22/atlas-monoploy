@@ -1,0 +1,24 @@
+// Plays the room features against the Vercel version. Usage: node tools/vercel-test.js http://localhost:3500
+const U=process.argv[2]+'/api/play',wait=ms=>new Promise(r=>setTimeout(r,ms)),need=(n,c)=>{console.log(c?'ok  ':'FAIL',n);if(!c)process.exitCode=1};
+const C=(name,k)=>{const c={token:k.repeat(30),v:0,gv:0,fx:[],errs:[]};c.s=async o=>{const j=await(await fetch(U,{method:'POST',body:JSON.stringify({code:c.code,v:c.v,gv:c.gv,token:c.token,me:{name,char:'king',face:'grin',color:'#ff5a4f'},...o})})).json();if(j.err)c.errs.push(j.err);if(j.gone)c.gone=j.gone;if(j.room){c.room=j.room;c.you=j.you;c.code=j.room.code}if(j.v>=c.v){c.v=j.v;if(j.gv!=null){if(j.st){c.st=j.st;c.fx.push(...j.fx)}c.gv=j.gv}}return j};c.act=a=>c.s({t:'act',a});c.sync=()=>c.s({t:'sync',seat:c.you,beat:true});return c};
+(async()=>{const a=C('Ana','a'),b=C('Ben','b');need('health',(await(await fetch(U)).json()).poll);
+ await a.s({t:'create',set:{priv:false,roads:false,pace:'fast'}});b.code=a.code;const l=await b.s({t:'list'});need('public list shows it',l.list.some(r=>r.code===a.code));
+ await b.s({t:'join'});await a.sync();need('both seated, different colours',a.room.seats.length===2&&a.room.seats[0].color!==a.room.seats[1].color);
+ await b.s({t:'set',set:{cash:3000}});await b.s({t:'start'});await a.sync();need('guest cannot change settings or start',a.room.set.cash===1500&&!a.room.started);
+ need('secret tokens never sent',!JSON.stringify([a.room,b.room]).includes('bbbbbbbb'));
+ await a.s({t:'start'});await b.sync();need('game started for both',!!a.st&&!!b.st);const ix=c=>c.st.players.findIndex(p=>p.id===c.you),cur=()=>ix(a)===a.st.turn?a:b;
+ const oth=cur()===a?b:a;await oth.act({k:'roll'});need('out-of-turn roll refused',oth.errs.length>0);
+ for(let i=0;i<90;i++){await Promise.all([a.sync(),b.sync()]);const s=a.st;if([a,b].every(c=>Object.values(s.own).some(o=>o.o===ix(c))))break;if(s.phase==='auction'){await wait(400);continue}await cur().act({k:s.phase==='buy'?'buy':s.phase==='fly'?'fly':s.phase})}
+ const own=c=>+Object.keys(a.st.own).find(t=>a.st.own[t].o===ix(c)),pa=own(a),pb=own(b);await a.act({k:'propose',to:ix(b),give:{cash:50,cards:0,props:[pa]},get:{cash:0,cards:0,props:[pb]}});await b.sync();const id=b.st.trades[0]?.id;await b.act({k:'accept',id});await a.sync();need('trade swaps the cities',a.st.own[pa].o===ix(b)&&a.st.own[pb].o===ix(a));
+ await b.s({t:'chat',m:'hello'});await a.sync();need('chat arrives',a.room.chat.at(-1).m==='hello');
+ await b.s({t:'leave'});await a.sync();need('leaving hands over to a bot',a.st.players.find(p=>p.name==='Ben').bot);b.v=b.gv=0;await b.s({t:'join'});await a.sync();need('returning takes the seat back',!a.st.players.find(p=>p.name==='Ben').bot&&!!b.you);
+ const e=C('Eve','e');e.code=a.code;await e.s({t:'join'});need('late visitor only watches',!!e.st&&e.you===null);
+ await b.act({k:'bankrupt'});await a.sync();need('winner declared',a.st.phase==='over');await a.s({t:'again'});need('rematch returns to the lobby',!a.room.started);
+ await b.sync();await a.s({t:'kick',id:b.you});await b.sync();need('host can remove a player',!!b.gone);
+ for(const x of['{','[]','null','{"t":"constructor","token":"aaaaaaaaaaaaaaaaaaaa","code":"'+a.code+'"}','{"t":"act","a":null}'])await fetch(U,{method:'POST',body:x});need('junk requests survive',!!(await a.sync()));
+ // eight people polling at once while bots play: nobody may miss or repeat a step
+ const P='mnopqrst'.split('').map((k,i)=>C('P'+i,k));await P[0].s({t:'create',set:{max:8,pace:'fast'}});for(let i=0;i<3;i++)await P[0].s({t:'bot',level:'hard'});for(const p of P.slice(1,5)){p.code=P[0].code;await p.s({t:'join'})}for(const p of P.slice(5)){p.code=P[0].code;await p.s({t:'join'})}
+ await P[0].s({t:'start'});await Promise.all(P.map(p=>p.sync()));const base=P.map(p=>p.fx.length);const c0=+(await(await fetch(process.argv[2]+'/count')).text());const end=Date.now()+25000;let acts=0;
+ await Promise.all(P.map(async p=>{while(Date.now()<end){await wait(350+Math.random()*250);await p.sync();const i=p.st.players.findIndex(x=>x.id===p.you);if(i>=0&&p.st.turn===i&&p.st.phase!=='over'){const s=p.st;if(s.phase==='auction')continue;acts++;await p.act(s.players[i].cash<0?{k:'bankrupt'}:{k:s.phase==='buy'?'buy':s.phase==='fly'?'fly':s.phase==='choose'?'choose':s.phase,i:0})}}}));
+ await Promise.all(P.map(p=>p.sync()));await Promise.all(P.map(p=>p.sync()));const seq=P.map((p,i)=>JSON.stringify(p.fx.slice(base[i]))),same=P.filter(p=>p.v===P[0].v).length;const c1=+(await(await fetch(process.argv[2]+'/count')).text());
+ need('all eight saw the same game, step by step',new Set(P.map(p=>p.gv)).size===1&&new Set(seq).size===1);console.log('    round',P[0].st.round,'human moves',acts,'steps',P[0].gv,'Redis commands',c1-c0,'in 25 s; unexpected errors',[...new Set(P.flatMap(p=>p.errs))]);process.exit()})();
