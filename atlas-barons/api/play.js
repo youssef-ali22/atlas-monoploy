@@ -3,13 +3,32 @@
 // (On a normal computer or server, server.js does the same job with a live connection.)
 const crypto=require('crypto');
 const E=require('../public/engine.js');
+// Storage: any Redis address in REDIS_URL (Redis Cloud and others), or Upstash's web address.
 const URL_=()=>process.env.KV_REST_API_URL||process.env.UPSTASH_REDIS_REST_URL,TOKEN=()=>process.env.KV_REST_API_TOKEN||process.env.UPSTASH_REDIS_REST_TOKEN;
+const DIRECT=()=>process.env.REDIS_URL||process.env.KV_URL,READY=()=>!!(URL_()&&TOKEN())||!!DIRECT();
 const DAY=86400,ONLINE=40000,AWAY=50000,IDLE=15000;
 const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',BOTS=['Nadia','Omar','Lucía','Kenji','Priya','Mateo','Ingrid','Tariq','Zoe','Femi'];
 const text=(s,n)=>String(s??'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,n);
 const id=()=>crypto.randomUUID().slice(0,8);
 
-async function redis(...cmd){const r=await fetch(URL_(),{method:'POST',headers:{authorization:'Bearer '+TOKEN()},body:JSON.stringify(cmd)});const j=await r.json();if(j.error)throw Error(j.error);return j.result}
+// A small Redis connection, shared by all requests this copy of the function handles.
+let line=null;
+const pack=a=>Buffer.concat([Buffer.from(`*${a.length}\r\n`),...a.flatMap(x=>{const v=Buffer.from(String(x));return[Buffer.from(`$${v.length}\r\n`),v,Buffer.from('\r\n')]})]);
+function read(b,i){const e=b.indexOf('\r\n',i);if(e<0)return;const h=b.toString('utf8',i+1,e),p=e+2;switch(b[i]){case 43:return[h,p];case 45:return[Error(h),p];case 58:return[+h,p];
+  case 36:{const l=+h;if(l<0)return[null,p];return b.length<p+l+2?undefined:[b.toString('utf8',p,p+l),p+l+2]}
+  case 42:{const o=[];let q=p;for(let k=0;k<+h;k++){const r=read(b,q);if(!r)return;o.push(r[0]);q=r[1]}return[o,q]}}return[Error('Unexpected reply'),b.length]}
+function open(){if(line&&!line.dead)return line;const u=new URL(DIRECT()),port=+u.port||6379,host=u.hostname,tls=u.protocol==='rediss:';
+  const s=tls?require('tls').connect({host,port,servername:host}):require('net').connect({host,port}),c=line={s,q:[],dead:false};let b=Buffer.alloc(0);s.setNoDelay(true);
+  const end=e=>{if(c.dead)return;c.dead=true;s.destroy();for(const w of c.q.splice(0))w.no(e||Error('Database connection closed'))};
+  s.on('data',d=>{b=b.length?Buffer.concat([b,d]):d;let i=0,r;while(i<b.length&&(r=read(b,i))){i=r[1];const w=c.q.shift();if(w)r[0] instanceof Error?w.no(Object.assign(r[0],{reply:true})):w.ok(r[0])}b=b.subarray(i)});
+  s.on('error',end);s.on('close',()=>end());s.setTimeout(20000,()=>end());
+  if(u.password)tell(c,u.username&&u.username!=='default'?['AUTH',decodeURIComponent(u.username),decodeURIComponent(u.password)]:['AUTH',decodeURIComponent(u.password)]).catch(end);
+  const db=u.pathname.slice(1);if(/^[1-9]\d*$/.test(db))tell(c,['SELECT',db]).catch(end);return c}
+function tell(c,cmd){return new Promise((ok,no)=>{const t=setTimeout(()=>{no(Error('The database did not answer'));c.s.destroy(Error('timeout'))},5000);const w={ok:v=>{clearTimeout(t);ok(v)},no:e=>{clearTimeout(t);no(e)}};c.q.push(w);c.s.write(pack(cmd))})}
+async function redis(...cmd){
+  if(URL_()&&TOKEN()){const r=await fetch(URL_(),{method:'POST',headers:{authorization:'Bearer '+TOKEN()},body:JSON.stringify(cmd)});const j=await r.json();if(j.error)throw Error(j.error);return j.result}
+  // A resting function can wake up with a dead connection: try again once. Never repeat a save.
+  try{return await tell(open(),cmd)}catch(e){if(e.reply||cmd[0]==='EVAL')throw e;return tell(open(),cmd)}}
 // Saves only if nobody else changed the room since we read it.
 const SAVE=`if (redis.call('GET',KEYS[1]) or '')~=ARGV[1] then return 0 end
 redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[4])
@@ -93,8 +112,8 @@ async function handle(b){
   return{...view(r,b.token,b.gv||0),err}}
 
 module.exports=async(q,res)=>{const send=(c,o)=>{res.statusCode=c;res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');res.end(JSON.stringify(o))};
-  if(q.method!=='POST')return send(200,{atlas:true,poll:true,store:!!(URL_()&&TOKEN())});
-  if(!URL_()||!TOKEN())return send(200,{err:'Online rooms need a database. Connect Upstash Redis in Vercel, then redeploy.'});
+  if(q.method!=='POST')return send(200,{atlas:true,poll:true,store:READY()});
+  if(!READY())return send(200,{err:'Online rooms need a database. Connect a free Redis database in Vercel (Storage), then redeploy.'});
   let b=q.body;try{if(b===undefined){let s='';for await(const c of q){s+=c;if(s.length>20000)return send(413,{err:'Too large'})}b=s}if(typeof b==='string'||Buffer.isBuffer(b))b=JSON.parse(String(b))}catch{return send(400,{err:'Bad request'})}
   if(!b||typeof b!=='object'||JSON.stringify(b).length>20000)return send(400,{err:'Bad request'});
   try{send(200,await handle(b))}catch(e){console.error(b.t,e);send(500,{err:'The server had a problem. Trying again…',v:b.v,gv:b.gv})}};
