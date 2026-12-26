@@ -9,8 +9,8 @@
   "fullscreen",
   "standalone"
  ],
- "background_color": "#8f2f25",
- "theme_color": "#8f2f25",
+ "background_color": "#101c3d",
+ "theme_color": "#101c3d",
  "icons": [
   {
    "src": "icon-192.png",

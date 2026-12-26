@@ -1,6 +1,6 @@
 # Atlas Barons
 
-A multiplayer property-trading board game, for 2 to 8 players and bots, with four maps (Desert Kings, Crown Cities, Neon Lanterns, Wild Horizon) and optional teams.
+A multiplayer property-trading board game, for 2 to 8 players and bots, with four maps (Desert Kings, Crown Cities, Blossom Bay, Wild Horizon) and optional teams.
 
 ## Put it online with Vercel (free)
 

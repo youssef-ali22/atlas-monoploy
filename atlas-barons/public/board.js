@@ -77,7 +77,7 @@
 {"t":"tax","name":"Luxury tax","amt":75,"next":[0]},
 {"t":"quiet","name":"Old mill","amt":20,"side":1,"next":[37]},
 {"t":"quiet","name":"Bridge toll","amt":-40,"side":1,"next":[38]},
-{"t":"quiet","name":"Village inn","amt":30,"side":1,"next":[31]}],"roads":[{"name":"River road","from":23,"to":31,"ids":[36,37,38]}],"countries":["pt","gr","es","nl","it","de","fr","gb"]},"neon":{"name":"Neon Lanterns","tag":"Bright night cities of Asia and the Pacific","n":36,"tiles":[
+{"t":"quiet","name":"Village inn","amt":30,"side":1,"next":[31]}],"roads":[{"name":"River road","from":23,"to":31,"ids":[36,37,38]}],"countries":["pt","gr","es","nl","it","de","fr","gb"]},"neon":{"name":"Blossom Bay","tag":"Calm shores and big cities of Asia and the Pacific","n":36,"tiles":[
 {"t":"start","name":"START","next":[1]},
 {"t":"city","cc":"id","name":"Jakarta","price":60,"rent":[7,35,75,125,185,245,360],"house":20,"next":[2]},
 {"t":"treasure","name":"Treasure","next":[3]},
@@ -116,7 +116,7 @@
 {"t":"tax","name":"Luxury tax","amt":75,"next":[0]},
 {"t":"quiet","name":"Fish market","amt":20,"side":1,"next":[37]},
 {"t":"quiet","name":"Ferry toll","amt":-40,"side":1,"next":[38]},
-{"t":"quiet","name":"Tea house","amt":30,"side":1,"next":[31]}],"roads":[{"name":"Night ferry","from":23,"to":31,"ids":[36,37,38]}],"countries":["id","in","th","cn","kr","au","jp","sg"]},"wild":{"name":"Wild Horizon","tag":"Jungles, peaks and coasts of the Americas","n":36,"tiles":[
+{"t":"quiet","name":"Tea house","amt":30,"side":1,"next":[31]}],"roads":[{"name":"Bay ferry","from":23,"to":31,"ids":[36,37,38]}],"countries":["id","in","th","cn","kr","au","jp","sg"]},"wild":{"name":"Wild Horizon","tag":"Jungles, peaks and coasts of the Americas","n":36,"tiles":[
 {"t":"start","name":"START","next":[1]},
 {"t":"city","cc":"pe","name":"Lima","price":60,"rent":[7,35,75,125,185,245,360],"house":20,"next":[2]},
 {"t":"treasure","name":"Treasure","next":[3]},

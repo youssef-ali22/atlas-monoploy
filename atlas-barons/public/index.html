@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Atlas Barons</title>
-<meta name="claude:search" content="Atlas Barons is a multiplayer property-trading board game in the family of Monopoly and Rich Up, with four themed maps: Desert Kings, Crown Cities, Neon Lanterns and Wild Horizon. Players roll dice, buy cities, build houses, hotels and landmarks, trade, bid in auctions, fly between airports and choose side roads. It has teams, bots, pass and play on one device, room settings and colourful characters.">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Atlas Barons"><meta name="theme-color" content="#8f2f25">
+<meta name="claude:search" content="Atlas Barons is a multiplayer property-trading board game in the family of Monopoly and Rich Up, with four themed maps: Desert Kings, Crown Cities, Blossom Bay and Wild Horizon. Players roll dice, buy cities, build houses, hotels and landmarks, trade, bid in auctions, fly between airports and choose side roads. It has teams, bots, pass and play on one device, room settings and colourful characters.">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Atlas Barons"><meta name="theme-color" content="#101c3d">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-64.png">
@@ -20,8 +20,9 @@
   <div id="mapwrap"><div id="topbar"></div><div id="players"></div>
     <div id="boardbox"><svg id="map" role="img" aria-label="Game board"></svg>
       <div id="middle"><div id="offers"></div><div id="here"></div><div id="dice" aria-hidden="true"></div><div id="below"><div id="acts"></div><div id="zone"><div id="deal"></div></div><div id="feed" aria-live="polite" aria-label="What happened"></div></div></div></div></div>
+  <div id="tradebar"><button id="plusb" data-do="newtrade" aria-label="New trade" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="4.500" stroke-linecap="round"/></svg></button><button id="tradeb" data-tab="trades" aria-pressed="false">Trade</button></div>
   <footer id="bar"><div id="props" aria-label="Your properties"></div>
-    <nav id="tabs"><button data-tab="trades">Trades</button><button data-tab="log">Log</button><button data-tab="chat" id="chattab">Chat</button><button data-do="menu">Menu</button><button data-do="react" id="reactb" aria-label="Send a reaction">😊</button></nav></footer>
+    <nav id="tabs"><button data-tab="log">Log</button><button data-tab="chat" id="chattab">Chat</button><button data-do="menu">Menu</button><button data-do="react" id="reactb" aria-label="Send a reaction">😊</button></nav></footer>
   <div id="reacts" hidden></div>
 </div>
 <div id="turn"><svg viewBox="0 0 60 60" width="84" aria-hidden="true"><rect x="18" y="6" width="24" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="3.500"/><path d="M27 44h6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><h2>Turn your phone upright</h2><p>The board is made for an upright screen.</p></div>

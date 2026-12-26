@@ -7,14 +7,16 @@ const FACES=['happy','grin','wink','cool','angry','sleepy','wow','nerd','moustac
 const LEVELS=['easy','medium','hard'];
 const DEFAULTS={map:'desert',teams:0,teamRent:true,teamBuild:true,pace:'relaxed',max:4,cash:1500,priv:true,bots:true,dbl:true,pot:true,auction:true,jailRent:false,mort:true,even:true,shuffle:true,
   flights:true,events:true,roads:true,landmarks:true,missions:true,power:true,jackpot:100000,timer:60,rounds:0};
-const OPT={map:Object.keys(BOARD.boards),teams:[0,2,3,4],pace:['relaxed','normal','fast'],max:[2,3,4,5,6,7,8],cash:[500,1000,1500,2000,2500,3000],timer:[0,30,60,90],rounds:[0,15,25,40],jackpot:[0,100,1000,10000,100000]};
+const OPT={map:Object.keys(BOARD.boards),teams:[0,2,3,4],pace:['relaxed','normal','fast'],max:[2,3,4,5,6,7,8],cash:[500,1000,1500,2000,2500,3000],rounds:[0,15,25,40]};
+// Always part of the game, not a choice in the settings
+const ALWAYS={landmarks:true,power:true,jackpot:100000,timer:60};
 const BV=2;// board version: games saved on older boards are not opened
 const JACKPOT=1000;
 const FLY=100,BAIL=50,PASS=200,LAND=300;
 const clone=o=>JSON.parse(JSON.stringify(o));
 function rnd(n){const c=root.crypto||(typeof require==='function'&&require('crypto').webcrypto);const a=new Uint32Array(1);c.getRandomValues(a);return a[0]%n}
 const pick=a=>a[rnd(a.length)];
-function cleanSettings(x){const s={...DEFAULTS};x=x||{};for(const k in s){if(OPT[k]){const v=typeof s[k]==='number'?+x[k]:x[k];if(OPT[k].includes(v))s[k]=v}else if(typeof x[k]==='boolean')s[k]=x[k]}return s}
+function cleanSettings(x){const s={...DEFAULTS};x=x||{};for(const k in s){if(OPT[k]){const v=typeof s[k]==='number'?+x[k]:x[k];if(OPT[k].includes(v))s[k]=v}else if(typeof x[k]==='boolean'&&typeof s[k]==='boolean')s[k]=x[k]}return Object.assign(s,ALWAYS)}
 
 const board=st=>BOARD.boards[st.set.map];
 const tile=(st,t)=>board(st).tiles[t];
@@ -65,15 +67,17 @@ const nm=(st,i)=>st.players[i].name;
 function credit(st,to,x){if(x<=0)return;if(to==='pot'){if(st.set.pot)st.pot+=x}else if(typeof to==='number'&&!st.players[to].out)gain(st,to,x)}
 function gain(st,i,x){const p=st.players[i];p.cash+=x;fx(st,{k:'cash',p:i,a:x});let left=x;while(left>0&&p.owe.length){const o=p.owe[0],k=Math.min(left,o.a);o.a-=k;left-=k;if(!o.a)p.owe.shift();credit(st,o.to,k)}}
 function pay(st,i,x,to){x=Math.round(x);if(x<=0)return;const p=st.players[i],have=Math.max(0,p.cash);p.cash-=x;fx(st,{k:'cash',p:i,a:-x});const now=Math.min(have,x);if(x>now)p.owe.push({to,a:x-now});credit(st,to,now)}
-function wealth(st,i){let w=st.players[i].cash;for(const t in st.own){const o=st.own[t];if(o.o!==i)continue;const T=tile(st,t);w+=o.m?T.price/2:T.price;for(let h=0;h<o.h;h++)w+=h===5?T.house*3:T.house}return Math.round(w)}
+function wealth(st,i){let w=st.players[i].cash;for(const t in st.own){const o=st.own[t];if(o.o!==i)continue;const T=tile(st,t);w+=o.m?T.price/2:T.price;for(let h=0;h<o.h;h++)w+=h===5?T.house*LM:T.house}return Math.round(w)}
 
 function rentOf(st,t,dice){const o=st.own[t],T=tile(st,t);if(!o||o.m)return 0;
   if(T.t==='airport')return evOn(st,'strike')?0:[25,50,100,200,300,400][countType(st,o.o,'airport')-1];
   if(T.t==='company')return dice*[4,10,16,22][countType(st,o.o,'company')-1]*(evOn(st,'energy')?2:1);
   let r=T.rent[o.h];if(!o.h&&st.set.dbl&&ownsAll(st,o.o,T.cc))r*=2;
   if(evOn(st,'boom')&&st.ev.cc===T.cc)r*=2;if(evOn(st,'storm')&&st.ev.cc===T.cc)r=Math.round(r/2);return r}
-const stepCost=(st,t,h)=>{const T=tile(st,t);const c=h===5?T.house*3:T.house;return evOn(st,'build')?Math.round(c/2):c};
-const sellValue=(st,t,h)=>{const T=tile(st,t);return Math.round((h===6?T.house*3:T.house)/2)};
+// A landmark costs as much as LM hotels, and opens only after GUESTS rents were paid in the hotels of its country
+const LM=6,GUESTS=3,guests=(st,cc)=>Math.min(GUESTS,groupOf(st,cc).reduce((n,k)=>n+(st.own[k]&&st.own[k].g||0),0));
+const stepCost=(st,t,h)=>{const T=tile(st,t);const c=h===5?T.house*LM:T.house;return evOn(st,'build')?Math.round(c/2):c};
+const sellValue=(st,t,h)=>{const T=tile(st,t);return Math.round((h===6?T.house*LM:T.house)/2)};
 
 const flights=(st,i,from)=>Object.keys(st.own).map(Number).filter(t=>t!==from&&tile(st,t).t==='airport'&&!st.own[t].m&&shares(st,st.own[t].o,i));
 // Secret missions: one at a time, up to three in a game. f: progress, n: goal, a: prize.
@@ -113,7 +117,7 @@ function resolve(st,opt){const i=st.turn,p=st.players[i],t=p.pos,T=tile(st,t);fx
       return settle(st)}
     if(o.m){log(st,i,`${T.name} is mortgaged, so there is no rent`);return settle(st)}
     if(!st.set.jailRent&&st.players[o.o].jail){log(st,i,`${nm(st,o.o)} is in prison and can't collect rent`);return settle(st)}
-    const r=rentOf(st,t,dsum);log(st,i,`${p.name} paid ${nm(st,o.o)} $${r} rent for ${T.name}`);st.players[o.o].got=(st.players[o.o].got||0)+r;fx(st,{k:'rent',p:i,to:o.o,a:r,t});pay(st,i,r,o.o);return settle(st)}
+    const r=rentOf(st,t,dsum);log(st,i,`${p.name} paid ${nm(st,o.o)} $${r} rent for ${T.name}`);st.players[o.o].got=(st.players[o.o].got||0)+r;fx(st,{k:'rent',p:i,to:o.o,a:r,t});pay(st,i,r,o.o);if(o.h===5&&st.set.landmarks&&guests(st,T.cc)<GUESTS){o.g=(o.g||0)+1;if(guests(st,T.cc)===GUESTS)say(st,o.o,`${nm(st,o.o)} can now open the landmark of ${cname(T.cc)}`)}return settle(st)}
   switch(T.t){
     case 'tax':{const a=T.pct?Math.max(0,Math.round(p.cash*T.pct/100)):T.amt;log(st,i,`${p.name} paid $${a} ${T.name.toLowerCase()}`);fx(st,{k:'say',p:i,m:`pays ${T.name.toLowerCase()}`,a:-a,ic:'tax'});pay(st,i,a,'pot');break}
     case 'quiet':if(T.amt>0){log(st,i,`${p.name} earned $${T.amt} at ${T.name}`);fx(st,{k:'say',p:i,m:`earns money at ${T.name}`,a:T.amt,ic:'quiet'});gain(st,i,T.amt)}else{log(st,i,`${p.name} paid $${-T.amt} at ${T.name}`);fx(st,{k:'say',p:i,m:`pays at ${T.name}`,a:T.amt,ic:'quiet'});pay(st,i,-T.amt,'pot')}break;
@@ -158,7 +162,7 @@ function tradeSide(st,i,s){const p=st.players[i];if(!p||p.out||!s||!Number.isInt
   return s.props.every(t=>{const o=st.own[t];if(!Number.isInteger(t)||!o||o.o!==i)return false;const cc=tile(st,t).cc;return !cc||groupOf(st,cc).every(k=>!st.own[k]||!st.own[k].h)})}
 function tradeOk(st,t){return Number.isInteger(t.to)&&t.from!==t.to&&tradeSide(st,t.from,t.give)&&tradeSide(st,t.to,t.get)&&(t.give.cash+t.give.cards+t.give.props.length+t.get.cash+t.get.cards+t.get.props.length>0)}
 function canBuild(st,i,t){const o=st.own[t],T=tile(st,t);if(!o||!shares(st,o.o,i)||T.t!=='city'||o.m)return false;const g=groupOf(st,T.cc);if(!ownsAll(st,i,T.cc)||g.some(k=>st.own[k].m))return false;
-  if(o.h>=6)return false;if(o.h===5)return st.set.landmarks&&g.every(k=>st.own[k].h===5);
+  if(o.h>=6)return false;if(o.h===5)return st.set.landmarks&&g.every(k=>st.own[k].h===5)&&guests(st,T.cc)>=GUESTS;
   return !st.set.even||g.every(k=>st.own[k].h>=o.h)}
 function canSell(st,i,t){const o=st.own[t],T=tile(st,t);if(!o||o.o!==i||!o.h)return false;const g=groupOf(st,T.cc).filter(k=>st.own[k]&&st.own[k].o===i);if(o.h===6)return true;if(g.some(k=>st.own[k].h===6))return false;return !st.set.even||g.every(k=>st.own[k].h<=o.h)}
 function canMort(st,i,t){const o=st.own[t],T=tile(st,t);if(!st.set.mort||!o||o.o!==i||o.m)return false;return !T.cc||groupOf(st,T.cc).every(k=>!st.own[k]||st.own[k].o!==i||!st.own[k].h)}
@@ -187,7 +191,7 @@ function act(st,i,a,now){
     case 'bid':{if(ph!=='auction')return 'No auction';const b=st.auction;if(!Number.isInteger(a.a)||![2,10,100].includes(a.a))return 'Bad bid';if(b.by===i)return 'You are already winning';const v=b.bid+a.a;if(p.cash<v)return 'Not enough cash';b.bid=v;b.by=i;b.end=now+8000;b.bids.unshift([i,v]);b.bids.length=Math.min(b.bids.length,6);fx(st,{k:'bid',p:i});return null}
     case 'fly':{if(!mine||ph!=='fly')return 'No flight now';if(a.t==null){settle(st);return null}const o=st.own[t];if(!T||!flights(st,i,p.pos).includes(t))return 'Pick another airport you own';if(p.cash<FLY)return 'Not enough cash';pay(st,i,FLY,'pot');st.flown=true;log(st,i,`${p.name} flew to ${T.name} for $${FLY}`);jump(st,i,t,false);settle(st);return null}
     case 'build':{if(!free)return 'Build on your own turn';if(!T||!canBuild(st,i,t))return 'You can\'t build there yet';const o=st.own[t],c=stepCost(st,t,o.h);if(p.cash<c)return 'Not enough cash';pay(st,i,c,'bank');o.h++;log(st,i,o.h===6?`${p.name} opened ${BOARD.country[T.cc][2]}, the landmark of ${cname(T.cc)}!`:`${p.name} built ${HOTEL[o.h]} in ${T.name}`);fx(st,{k:'build',p:i,t,h:o.h});return null}
-    case 'sell':{if(!free)return 'Sell on your own turn';if(!T||!canSell(st,i,t))return 'You can\'t sell that now';const o=st.own[t],v=sellValue(st,t,o.h);o.h--;say(st,i,`${p.name} sold a building in ${T.name} for $${v}`);gain(st,i,v);return null}
+    case 'sell':{if(!free)return 'Sell on your own turn';if(!T||!canSell(st,i,t))return 'You can\'t sell that now';const o=st.own[t],v=sellValue(st,t,o.h);o.h--;if(o.h<5)delete o.g;say(st,i,`${p.name} sold a building in ${T.name} for $${v}`);gain(st,i,v);return null}
     case 'mort':{if(!free)return 'Mortgage on your own turn';if(!T||!canMort(st,i,t))return 'You can\'t mortgage that';st.own[t].m=true;say(st,i,`${p.name} mortgaged ${T.name}`);gain(st,i,T.price/2);return null}
     case 'unmort':{if(!free)return 'Do this on your own turn';const o=st.own[t];if(!T||!o||o.o!==i||!o.m)return 'Not mortgaged';const c=unmortCost(T);if(p.cash<c)return 'Not enough cash';pay(st,i,c,'bank');o.m=false;say(st,i,`${p.name} paid off ${T.name}`);return null}
     case 'propose':{if(ph==='auction')return 'Wait for the auction';const side=s=>s&&({cash:s.cash|0,cards:s.cards|0,props:Array.isArray(s.props)?s.props.slice(0,80):[]});const tr={id:st.tid,from:i,to:a.to,give:side(a.give),get:side(a.get),at:now,exp:now+OFFER+(p.bot?2600:0)};
@@ -269,6 +273,6 @@ const told=(fx,i)=>fx.slice(i+1).some(f=>['say','rent','card','jail','land','jac
 // After a game: who won, and which map the votes chose (a tie is settled by chance).
 const champs=st=>st.over?st.players.map((p,i)=>i).filter(i=>i===st.over.w||st.over.team!=null&&st.players[i].team===st.over.team):[];
 function votedMap(votes,cur){const c={};for(const m of Object.values(votes||{}))if(OPT.map.includes(m))c[m]=(c[m]||0)+1;const ks=Object.keys(c);if(!ks.length)return cur;const top=Math.max(...Object.values(c));return pick(ks.filter(k=>c[k]===top))}
-const api={OFFER,champs,votedMap,BV,JACKPOT,MISSIONS,hide,TEAMS,same,shares,teamsOf,startError,flights,busy,told,PACE,TIME,FACES,LEVELS,BOARD,COLORS,CHARS,DEFAULTS,OPT,FLY,BAIL,EVENTS,evText,cleanSettings,create,act,tick,think,rentOf,wealth,groupOf,ownsAll,countType,canBuild,canSell,canMort,stepCost,sellValue,unmortCost,evOn,tradeOk,alive,board,tile,rnd};
+const api={ALWAYS,LM,GUESTS,guests,OFFER,champs,votedMap,BV,JACKPOT,MISSIONS,hide,TEAMS,same,shares,teamsOf,startError,flights,busy,told,PACE,TIME,FACES,LEVELS,BOARD,COLORS,CHARS,DEFAULTS,OPT,FLY,BAIL,EVENTS,evText,cleanSettings,create,act,tick,think,rentOf,wealth,groupOf,ownsAll,countType,canBuild,canSell,canMort,stepCost,sellValue,unmortCost,evOn,tradeOk,alive,board,tile,rnd};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.ENGINE=api;
 })(typeof self!=='undefined'?self:globalThis);
