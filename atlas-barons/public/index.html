@@ -9,8 +9,9 @@
 <link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css"></head>
 <body>
 <div id="home" class="screen"><div id="homebg" class="homebg" aria-hidden="true"></div>
+  <button id="signbtn" data-do="account">Log in / Sign up</button>
   <main class="homebox"><h1>Atlas Barons</h1><p class="tag">Buy the world, one city at a time.</p>
-    <section class="panel"><div class="who"><div id="myface"></div><div class="grow"><label for="nick">Your name</label><input id="nick" maxlength="16" autocomplete="off" placeholder="Player"><div class="row"><button id="whobtn" data-do="look">Change character</button><button id="signbtn" data-do="account">Sign in</button></div></div></div>
+    <section class="panel"><div class="who"><div id="myface"></div><div class="grow"><label for="nick" id="nicklab">Your name</label><div class="nickbox"><input id="nick" maxlength="16" autocomplete="off" placeholder="Player" enterkeyhint="done"><span id="nickok" hidden role="img" aria-label="Signed in"></span></div><button id="whobtn" data-do="look">Change character</button></div></div>
       <div id="lookpanel" hidden><div id="looktabs" class="two"></div><div id="chars" role="group" aria-label="Character"></div><div id="colors" role="group" aria-label="Colour"></div></div></section>
     <section id="homeacts"></section></main></div>
 <div id="maps" class="screen" hidden></div>

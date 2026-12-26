@@ -30,7 +30,7 @@ const back=(q,p)=>`${site(q)}/api/auth/${p}`,okToken=t=>typeof t==='string'&&/^[
 const load=async uid=>{const a=uid&&await redis('GET','acct:'+uid);return a?{...(typeof a==='string'?JSON.parse(a):a),uid}:null},save=a=>redis('SET','acct:'+a.uid,JSON.stringify({...a,uid:undefined}));
 const session=async q=>{const s=cookies(q)[SID];return s?load(await redis('GET','sess:'+sha(s))):null};
 const looks=w=>({name:text(w&&w.name,16),char:w&&E.CHARS.includes(w.char)?w.char:E.CHARS[0],face:w&&E.FACES.includes(w.face)?w.face:E.FACES[0],color:w&&E.COLORS.includes(w.color)?w.color:E.COLORS[0]});
-const shown=a=>a&&{name:a.name,char:a.char,face:a.face,color:a.color,token:a.token,links:Object.keys(a.links||{})};
+const shown=a=>a&&{name:a.name,char:a.char,face:a.face,color:a.color,token:a.token,named:!!a.named,links:Object.keys(a.links||{})};
 // Wins earned before signing in move to the account
 async function moveWins(from,to){if(from===to)return;const a=wid(from),b=wid(to),g=+await redis('HGET','lb:g',a)||0,w=+await redis('HGET','lb:w',a)||0;if(!g)return;const n=await redis('HGET','lb:n',a);await redis('HINCRBY','lb:g',b,g);if(w)await redis('HINCRBY','lb:w',b,w);if(!await redis('HGET','lb:n',b)&&n)await redis('HSET','lb:n',b,typeof n==='string'?n:JSON.stringify(n));for(const k of['lb:n','lb:g','lb:w'])await redis('HDEL',k,a)}
 
@@ -47,7 +47,7 @@ async function account(q,res){try{
     const state=rand(24),nonce=rand(16),W=WITH[b.p];await redis('SET','in:'+sha(state),JSON.stringify({p:b.p,nonce,uid:a?a.uid:null,token:okToken(b.token)?b.token:null,look:looks(b.look),room:/^[A-Z0-9]{5}$/.test(b.room)?b.room:''}),'EX',900);
     return send(res,200,{url:W.page+'?'+new URLSearchParams({response_type:'code',client_id:cid(b.p),redirect_uri:back(q,b.p),state,...(W.ask.scope&&!W.ask.scope.includes('openid')?{}:{nonce}),...W.ask})},bake(ST,state,900))}
   if(!a)return send(res,200,{err:'You are signed out.',user:null});
-  if(b.t==='save'){const l=looks(b.look);await save({...a,...l,name:l.name||a.name});return send(res,200,{ok:true})}
+  if(b.t==='save'){const l=looks(b.look);await save({...a,...l,name:l.name||a.name,named:!!a.named||(b.named===true&&!!l.name)});return send(res,200,{ok:true})}
   if(b.t==='out'){await redis('DEL','sess:'+sha(cookies(q)[SID]));return send(res,200,{ok:true},bake(SID,'',0))}
   if(b.t==='delete'){for(const [p,s] of Object.entries(a.links||{}))await redis('DEL',`idp:${p}:${s}`);for(const k of['lb:n','lb:g','lb:w'])await redis('HDEL',k,wid(a.token));await redis('DEL','tok:'+wid(a.token));await redis('DEL','acct:'+a.uid);await redis('DEL','sess:'+sha(cookies(q)[SID]));return send(res,200,{ok:true},bake(SID,'',0))}
   send(res,400,{err:'Bad request'})}catch(e){console.error('account',e);send(res,500,{err:'The server had a problem. Please try again.'})}}
