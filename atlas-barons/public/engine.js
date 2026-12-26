@@ -102,10 +102,12 @@ const hide=(st,id)=>({...st,fx:undefined,players:st.players.map(p=>p.id===id||!p
 function settle(st){if(st.phase==='over')return;st.phase=st.again?'roll':'end';st.pend=null}
 function toJail(st,i,why){const p=st.players[i],b=board(st);p.pos=b.tiles.findIndex(t=>t.t==='prison');p.jail=1;st.again=false;fx(st,{k:'jail',p:i,to:p.pos});log(st,i,`${p.name} went to prison${why?' ('+why+')':''}`);settle(st)}
 function passStart(st,i,landed){const a=(landed?LAND:PASS)*(evOn(st,'bonus')?2:1);log(st,i,`${nm(st,i)} ${landed?'landed on':'passed'} START and got $${a}`);fx(st,{k:'say',p:i,m:landed?'landed on START':'passed START',a,ic:'start'});gain(st,i,a)}
+const SIDE=3;
 function walk(st,left){const i=st.turn,p=st.players[i];let path=[];
-  while(left>0){const nx=tile(st,p.pos).next;
-    if(nx.length>1&&st.set.roads){fx(st,{k:'move',p:i,path});st.phase='choose';st.pend={left,opts:nx};return}
-    p.pos=nx[0];path.push(p.pos);left--;if(p.pos===0){fx(st,{k:'move',p:i,path});path=[];passStart(st,i,left===0)}}
+  while(left>0){const nx=tile(st,p.pos).next;let go=nx[0];
+    // At the fork luck decides: one time in SIDE the player takes the side road
+    if(nx.length>1&&st.set.roads&&rnd(SIDE)===0){go=nx[1];if(path.length)fx(st,{k:'move',p:i,path});path=[];say(st,i,`${p.name} took the ${board(st).roads.find(r=>r.ids[0]===go).name}`)}
+    p.pos=go;path.push(p.pos);left--;if(p.pos===0){fx(st,{k:'move',p:i,path});path=[];passStart(st,i,left===0)}}
   if(path.length)fx(st,{k:'move',p:i,path});resolve(st)}
 function jump(st,i,to,passes){const p=st.players[i];const from=p.pos;p.pos=to;fx(st,{k:'fly',p:i,from,to});if(passes&&to<from&&from<board(st).n)passStart(st,i,to===0)}
 function resolve(st,opt){const i=st.turn,p=st.players[i],t=p.pos,T=tile(st,t);fx(st,{k:'land',p:i,t});
@@ -184,6 +186,7 @@ function act(st,i,a,now){
     case 'bail':if(!mine||ph!=='roll'||!p.jail)return 'Not in prison';if(p.cash<BAIL)return 'Not enough cash';p.jail=0;pay(st,i,BAIL,'pot');say(st,i,`${p.name} paid $${BAIL} to leave prison`);return null;
     case 'pardon':if(!mine||ph!=='roll'||!p.jail||!p.cards)return 'No pardon card';p.jail=0;p.cards--;say(st,i,`${p.name} used a pardon card`);return null;
     case 'again':if(!mine||ph!=='end')return 'Use it after your roll, before you end your turn';if(!p.rolls)return 'No Roll again card';if(p.jail||p.skip)return 'You must rest this turn';if(p.cash<0)return 'Pay your debt first';p.rolls--;st.phase='roll';log(st,i,`${p.name} used a Roll again card`);fx(st,{k:'say',p:i,m:'plays a Roll again card',ic:'again'});return null;
+    // only for games that were saved while players still chose the road themselves
     case 'choose':{if(!mine||ph!=='choose')return 'No choice now';const o=st.pend.opts[a.i];if(o==null||!Number.isInteger(a.i))return 'Bad choice';const left=st.pend.left-1;st.pend=null;p.pos=o;
       if(a.i>0){const r=board(st).roads.find(r=>r.ids[0]===o);say(st,i,`${p.name} took the ${r.name}`)}fx(st,{k:'move',p:i,path:[o]});walk(st,left);return null}
     case 'buy':{if(!mine||ph!=='buy')return 'Nothing to buy';const B=tile(st,st.pend.t);if(p.cash<B.price)return 'Not enough cash';pay(st,i,B.price,'bank');st.own[st.pend.t]={o:i,h:0,m:false};log(st,i,`${p.name} bought ${B.name} for $${B.price}`);fx(st,{k:'buy',p:i,t:st.pend.t,a:B.price});settle(st);return null}
