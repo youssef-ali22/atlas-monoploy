@@ -1,16 +1,16 @@
 # Atlas Barons
 
-A multiplayer property-trading board game, for 2 to 8 players and bots.
+A multiplayer property-trading board game, for 2 to 8 players and bots, with four maps (Desert Kings, Crown Cities, Neon Lanterns, Wild Horizon) and optional teams.
 
 ## Put it online with Vercel (free)
 
 1. Put everything inside this folder in a GitHub repository, including `api`, `public` and `vercel.json`.
 2. On vercel.com choose Add New, Project, and import the repository. Leave every setting as it is and press Deploy.
-3. In the project open Storage, choose Upstash (Redis), pick the Free plan and the Frankfurt region, and connect it to the project.
+3. In the project open Storage, choose Redis (or Upstash for Redis), pick the Free plan and a region in Europe, and connect it to the project.
 4. Open Deployments and redeploy the newest one, so it can see the database.
 5. Open your address. You should see "Create a room".
 
-Rooms are kept for a day. The free database allows 500,000 requests a month, roughly 30 hours of play for four people.
+Rooms are kept for a day. With Upstash, the free plan's 500,000 requests a month are roughly 30 hours of play for four people.
 
 ## Or put it on Render
 
@@ -38,6 +38,7 @@ Install Node.js from nodejs.org, then double-click `start-windows.bat` (on Mac o
 
 - Name: search for "Atlas Barons" in `public/index.html`.
 - Cities, countries and prices: edit `tools/build-board.js`, then run `npm install && npm run build-board`.
+- The look of each map: edit `public/themes.js`.
 - Rules, cards, events and bots: `public/engine.js`. Run `npm run simulate` afterwards to play test games.
 
 ## Credits

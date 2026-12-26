@@ -34,6 +34,11 @@ const SAVE=`if (redis.call('GET',KEYS[1]) or '')~=ARGV[1] then return 0 end
 redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[4])
 if ARGV[3]~='' then redis.call('SET',KEYS[2],ARGV[3],'EX',ARGV[4]) end
 return 1`;
+// Winner board: counts wins per browser in games with at least two people. Tokens are stored only as a fingerprint.
+const wid=t=>crypto.createHash('sha256').update(t).digest('hex').slice(0,16),pairs=v=>Array.isArray(v)?Object.fromEntries(v.flatMap((x,i)=>i%2?[]:[[x,v[i+1]]])):v||{};
+function tally(r){if(!r.st||r.st.phase!=='over'||r.tallied)return null;r.tallied=true;const win=E.champs(r.st).map(i=>r.st.players[i].id),l=r.seats.filter(s=>s.token&&!s.kicked&&r.st.players.some(p=>p.id===s.id));return l.length<2?null:l.map(s=>({id:wid(s.token),win:win.includes(s.id)&&!r.st.players.find(p=>p.id===s.id).bot,look:JSON.stringify({name:s.name,char:s.char,face:s.face,color:s.color})}))}
+async function record(l){for(const x of l){await redis('HSET','lb:n',x.id,x.look);await redis('HINCRBY','lb:g',x.id,1);if(x.win)await redis('HINCRBY','lb:w',x.id,1)}}
+async function wins(){const [n,g,w]=(await Promise.all(['lb:n','lb:g','lb:w'].map(k=>redis('HGETALL',k)))).map(pairs);return Object.keys(n).map(k=>({...(typeof n[k]==='string'?JSON.parse(n[k]):n[k]),g:+g[k]||0,w:+w[k]||0})).sort((a,b)=>b.w-a.w||a.g-b.g).slice(0,20)}
 const kM=c=>'m:'+c,kR=c=>'r:'+c,kP=c=>'p:'+c;
 const meta=s=>{const [v,due]=String(s).split('|').map(Number);return{v,due}};
 async function seen(c){const a=await redis('HGETALL',kP(c));const o={};if(Array.isArray(a))for(let i=0;i<a.length;i+=2)o[a[i]]=+a[i+1];else Object.assign(o,a||{});return o}
@@ -42,7 +47,7 @@ const beat=(c,seat)=>redis('HSET',kP(c),seat,Date.now());
 // When the game next needs somebody to look at it.
 function due(r,now){let d=now+IDLE;const s=r.st;if(!s||s.phase==='over')return d;const pc=E.PACE[s.set.pace]||1,bots=s.players.some(p=>p.bot&&!p.out);
   if(s.phase==='auction')return Math.min(s.auction.end,bots?Math.max(now+700,r.changed+r.lag+600+900*pc):s.auction.end);
-  const cur=s.players[s.turn];if(cur.bot||s.trades.some(t=>s.players[t.to].bot))d=Math.min(d,Math.max(now+300,r.changed+r.lag+500+1300*pc));
+  const cur=s.players[s.turn];if(cur.bot||s.trades.some(t=>s.players[t.to].bot)||s.set.teams&&cur.cash<0&&bots)d=Math.min(d,Math.max(now+300,r.changed+r.lag+500+1300*pc));
   if(s.deadline)d=Math.min(d,Math.max(now+500,s.deadline+100));return d}
 function step(r,fx,now){r.gv++;r.lag=E.busy(fx,r.st.set);r.changed=now;r.steps.push({g:r.gv,fx});if(r.steps.length>12)r.steps.shift();r.st.fx=[]}
 
@@ -57,17 +62,17 @@ function advance(r,P,now){let ch=false;const last=s=>P[s.id]||s.at||0,on=r.seats
 const FAIL=Symbol('busy');
 // Loads the room, lets fn change it, saves it. Tries again if another player got there first.
 async function change(code,fn){for(let n=0;n<8;n++){if(n)await new Promise(r=>setTimeout(r,20+Math.random()*60*n));
-    const [m,raw]=await redis('MGET',kM(code),kR(code));if(m==null||raw==null)return null;const r=JSON.parse(raw),now=Date.now();if(r.v!==meta(m).v)continue;
-    const P=await seen(code);const ticked=advance(r,P,now),res=fn?fn(r,now):undefined,ch=ticked||(fn&&res!==false);if(ch)r.v++;
-    const ok=await redis('EVAL',SAVE,2,kM(code),kR(code),m,r.v+'|'+due(r,now),ch?JSON.stringify(r):'',DAY);if(ok)return{r,res}}
+    const [m,raw]=await redis('MGET',kM(code),kR(code));if(m==null||raw==null)return null;const r=JSON.parse(raw),now=Date.now();if(r.v!==meta(m).v)continue;if(r.st&&r.st.bv!==E.BV)return null;r.set=E.cleanSettings(r.set);
+    const P=await seen(code);const ticked=advance(r,P,now),res=fn?fn(r,now):undefined,ch=ticked||(fn&&res!==false);if(ch)r.v++;const won=ch?tally(r):null;
+    const ok=await redis('EVAL',SAVE,2,kM(code),kR(code),m,r.v+'|'+due(r,now),ch?JSON.stringify(r):'',DAY);if(ok){if(won)await record(won).catch(e=>console.error('wins',e));return{r,res}}}
   return FAIL}
 
 const color=(r,want)=>{const u=r.seats.map(s=>s.color);return E.COLORS.includes(want)&&!u.includes(want)?want:E.COLORS.find(c=>!u.includes(c))};
 const looks=w=>({name:text(w.name,16)||'Player',char:E.CHARS.includes(w.char)?w.char:E.CHARS[0],face:E.FACES.includes(w.face)?w.face:E.FACES[0]});
 const say=(r,s,m)=>{r.chat.push({n:s?s.name:null,c:s?s.color:null,m});if(r.chat.length>40)r.chat.shift()};
-const pub=r=>({code:r.code,host:r.host,set:r.set,started:!!r.st,chat:r.chat,seats:r.seats.map(s=>({id:s.id,name:s.name,color:s.color,char:s.char,face:s.face,level:s.level,bot:!!s.bot,on:!!s.bot||(r.on||[]).includes(s.id)}))});
+const pub=r=>({code:r.code,host:r.host,set:r.set,started:!!r.st,chat:r.chat,re:r.re||[],votes:r.votes||{},seats:r.seats.map(s=>({id:s.id,name:s.name,color:s.color,char:s.char,face:s.face,level:s.level,team:s.team??null,bot:!!s.bot,on:!!s.bot||(r.on||[]).includes(s.id)}))});
 function view(r,token,gv){const s=r.seats.find(s=>s.token===token&&!s.kicked),o={v:r.v,gv:r.gv,now:Date.now(),room:pub(r),you:s?s.id:null};
-  if(r.st&&gv!==r.gv){const first=r.steps.length?r.steps[0].g:0;o.st={...r.st,fx:undefined};o.fx=gv&&gv>=first-1?r.steps.filter(x=>x.g>gv).flatMap(x=>x.fx):[]}return o}
+  if(r.st&&gv!==r.gv){const first=r.steps.length?r.steps[0].g:0;o.st=E.hide(r.st,s?s.id:null);o.fx=gv&&gv>=first-1?r.steps.filter(x=>x.g>gv).flatMap(x=>x.fx):[]}return o}
 async function listing(r){if(!r.set.priv&&!r.st&&r.seats.length<r.set.max&&r.seats.length)await redis('HSET','public',r.code,JSON.stringify({code:r.code,n:r.seats.length,max:r.set.max,map:r.set.map,host:(r.seats.find(s=>s.id===r.host)||{}).name,at:Date.now()}));else await redis('HDEL','public',r.code)}
 
 function sit(r,b,now){let s=r.seats.find(s=>s.token&&s.token===b.token);r.out=(r.out||[]).filter(t=>t!==b.token);
@@ -81,17 +86,23 @@ const DO={
   set(r,s,b,host){if(!host||r.st)return false;const n=E.cleanSettings({...r.set,...(b.set&&typeof b.set==='object'?b.set:{})});if(n.max<r.seats.length)n.max=r.seats.length;r.set=n;if(!n.bots)r.seats=r.seats.filter(x=>!x.bot)},
   bot(r,s,b,host){if(!host||r.st||!r.set.bots||r.seats.length>=r.set.max)return false;const free=BOTS.filter(n=>!r.seats.some(x=>x.name===n)),i=id();r.seats.push({id:i,bot:true,level:E.LEVELS.includes(b.level)?b.level:'medium',name:free[E.rnd(free.length)],char:E.CHARS[E.rnd(E.CHARS.length)],face:E.FACES[E.rnd(E.FACES.length)],color:color(r)});r.on.push(i)},
   level(r,s,b,host){const x=host&&!r.st&&E.LEVELS.includes(b.level)&&r.seats.find(x=>x.id===b.id&&x.bot);if(!x)return false;x.level=b.level},
+  team(r,s,b,host){const x=r.seats.find(x=>x.id===b.id);if(!s||!x||r.st||!(host||x===s)||!Number.isInteger(b.team)||b.team<0||b.team>3)return false;x.team=b.team},
   kick(r,s,b,host,now){const x=host&&r.seats.find(x=>x.id===b.id);if(!x||x===s)return false;if(r.st){const p=r.st.players.find(p=>p.id===x.id);if(!p||x.bot)return false;p.bot=x.bot=x.kicked=true;x.level=x.level||'medium';say(r,null,x.name+' was replaced by a bot');step(r,[],now)}else{r.seats=r.seats.filter(y=>y!==x);if(x.token)r.out=[...(r.out||[]),x.token].slice(-20)}},
-  start(r,s,b,host,now){if(!host||r.st)return false;if(r.seats.length<2)return 'You need at least 2 players. Add a bot or invite a friend.';r.st=E.create(r.set,r.seats);if(r.set.timer)r.st.deadline=now+r.set.timer*1000+3000;r.steps=[];step(r,[],now)},
+  start(r,s,b,host,now){if(!host||r.st)return false;const bad=E.startError(r.set,r.seats);if(bad)return bad;r.votes={};r.tallied=false;r.st=E.create(r.set,r.seats);if(r.set.timer)r.st.deadline=now+r.set.timer*1000+3000;r.steps=[];step(r,[],now)},
   act(r,s,b,host,now){if(!r.st||!s)return false;const e=E.act(r.st,r.st.players.findIndex(p=>p.id===s.id),b.a,now);if(e)return e;step(r,r.st.fx,now)},
+  react(r,s,b,host,now){if(!s||!Number.isInteger(b.e)||b.e<0||b.e>7||now-(s.ra||0)<1200)return false;s.ra=now;r.rn=(r.rn||0)+1;r.re=[...(r.re||[]),{n:r.rn,id:s.id,e:b.e}].slice(-6)},
   chat(r,s,b){const m=text(b.m,200);if(!s||!m)return false;say(r,s,m)},
   pace(r,s,b,host,now){if(!host||!r.st||!E.OPT.pace.includes(b.pace))return false;r.st.set.pace=r.set.pace=b.pace;step(r,[],now)},
-  again(r,s,b,host){if(!host||!r.st||r.st.phase!=='over')return false;r.st=null;r.steps=[];r.seats=r.seats.filter(x=>(x.bot&&!x.kicked)||(r.on||[]).includes(x.id)&&!x.bot)},
+  // Rematch: everyone votes for a map; the last vote, or the host, starts the next game.
+  vote(r,s,b,host,now){if(!s||!r.st||r.st.phase!=='over'||!E.OPT.map.includes(b.map))return false;r.votes={...(r.votes||{}),[s.id]:b.map};if(r.seats.every(x=>x.bot||!(r.on||[]).includes(x.id)||r.votes[x.id]))return DO.rematch(r,s,b,true,now)},
+  rematch(r,s,b,host,now){if(!host||!r.st||r.st.phase!=='over')return false;const map=E.votedMap(r.votes,r.set.map);DO.again(r,s,b,true);r.set.map=map;const e=DO.start(r,s,b,true,now);if(e)say(r,null,e)},
+  again(r,s,b,host){if(!host||!r.st||r.st.phase!=='over')return false;r.votes={};r.st=null;r.steps=[];r.seats=r.seats.filter(x=>(x.bot&&!x.kicked)||(r.on||[]).includes(x.id)&&!x.bot)},
   leave(r,s,b,host,now){if(!s)return false;if(r.st){const p=r.st.players.find(p=>p.id===s.id);if(p&&!p.out){p.bot=true;step(r,[],now)}}else r.seats=r.seats.filter(x=>x!==s);r.on=(r.on||[]).filter(x=>x!==s.id);s.at=0;if(host){const n=r.seats.find(x=>!x.bot&&r.on.includes(x.id));if(n)r.host=n.id}}};
 
 async function handle(b){
   const code=text(b.code,8).toUpperCase();
   if(b.t==='list'){const h=await redis('HGETALL','public'),v=Array.isArray(h)?h.filter((_,i)=>i%2):Object.values(h||{}),now=Date.now();return{list:v.map(x=>typeof x==='string'?JSON.parse(x):x).filter(x=>now-x.at<10*60000).sort((x,y)=>y.at-x.at).slice(0,40)}}
+  if(b.t==='wins')return{wins:await wins()};
   if(typeof b.token!=='string'||b.token.length<16||b.token.length>64)return{err:'Please refresh the page.'};
   if(b.t==='create'){for(let n=0;n<6;n++){const c=Array.from({length:5},()=>ABC[crypto.randomInt(ABC.length)]).join('');const now=Date.now(),r={code:c,v:1,gv:0,host:null,set:E.cleanSettings(b.set),seats:[],st:null,chat:[],steps:[],on:[],changed:now,lag:0};sit(r,b,now);
       if(await redis('EVAL',SAVE,2,kM(c),kR(c),'',r.v+'|'+due(r,now),JSON.stringify(r),DAY)){await beat(c,r.seats[0].id);await redis('EXPIRE',kP(c),DAY);await listing(r);return view(r,b.token,0)}}return{err:'Try again in a moment.'}}
