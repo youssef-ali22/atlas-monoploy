@@ -4,13 +4,26 @@ A multiplayer property-trading board game, for 2 to 8 players and bots, with fou
 
 ## Put it online with Vercel (free)
 
-1. Put everything inside this folder in a GitHub repository, including `api`, `public` and `vercel.json`.
+1. Put everything inside this folder in a GitHub repository, including `api`, `lib`, `public` and `vercel.json`.
 2. On vercel.com choose Add New, Project, and import the repository. Leave every setting as it is and press Deploy.
 3. In the project open Storage, choose Redis (or Upstash for Redis), pick the Free plan and a region in Europe, and connect it to the project.
 4. Open Deployments and redeploy the newest one, so it can see the database.
 5. Open your address. You should see "Create a room".
 
 Rooms are kept for a day. With Upstash, the free plan's 500,000 requests a month are roughly 30 hours of play for four people.
+
+## Sign-in (optional, works on Vercel only)
+
+Everyone can play without an account. Each sign-in button starts working when its keys are saved in Vercel under Settings, Environment Variables, and the project is redeployed. Use your own address in place of `YOUR-SITE`.
+
+| Company | Return address to give them | Names in Vercel |
+|---|---|---|
+| Discord | `https://YOUR-SITE/api/auth/discord` | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` |
+| Google | `https://YOUR-SITE/api/auth/google` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| Facebook | `https://YOUR-SITE/api/auth/facebook` | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` |
+| Apple | `https://YOUR-SITE/api/auth/apple` | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` |
+
+Privacy page for their forms: `https://YOUR-SITE/privacy.html` (data deletion: `https://YOUR-SITE/privacy.html#delete`). Never put the keys in GitHub.
 
 ## Or put it on Render
 

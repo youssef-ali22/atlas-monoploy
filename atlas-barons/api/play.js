@@ -3,39 +3,18 @@
 // (On a normal computer or server, server.js does the same job with a live connection.)
 const crypto=require('crypto');
 const E=require('../public/engine.js');
-// Storage: any Redis address in REDIS_URL (Redis Cloud and others), or Upstash's web address.
-const URL_=()=>process.env.KV_REST_API_URL||process.env.UPSTASH_REDIS_REST_URL,TOKEN=()=>process.env.KV_REST_API_TOKEN||process.env.UPSTASH_REDIS_REST_TOKEN;
-const DIRECT=()=>process.env.REDIS_URL||process.env.KV_URL,READY=()=>!!(URL_()&&TOKEN())||!!DIRECT();
+const {redis,READY,wid,pairs}=require('../lib/store.js');
 const DAY=86400,ONLINE=40000,AWAY=50000,IDLE=15000;
 const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',BOTS=['Nadia','Omar','Lucía','Kenji','Priya','Mateo','Ingrid','Tariq','Zoe','Femi'];
 const text=(s,n)=>String(s??'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,n);
 const id=()=>crypto.randomUUID().slice(0,8);
 
-// A small Redis connection, shared by all requests this copy of the function handles.
-let line=null;
-const pack=a=>Buffer.concat([Buffer.from(`*${a.length}\r\n`),...a.flatMap(x=>{const v=Buffer.from(String(x));return[Buffer.from(`$${v.length}\r\n`),v,Buffer.from('\r\n')]})]);
-function read(b,i){const e=b.indexOf('\r\n',i);if(e<0)return;const h=b.toString('utf8',i+1,e),p=e+2;switch(b[i]){case 43:return[h,p];case 45:return[Error(h),p];case 58:return[+h,p];
-  case 36:{const l=+h;if(l<0)return[null,p];return b.length<p+l+2?undefined:[b.toString('utf8',p,p+l),p+l+2]}
-  case 42:{const o=[];let q=p;for(let k=0;k<+h;k++){const r=read(b,q);if(!r)return;o.push(r[0]);q=r[1]}return[o,q]}}return[Error('Unexpected reply'),b.length]}
-function open(){if(line&&!line.dead)return line;const u=new URL(DIRECT()),port=+u.port||6379,host=u.hostname,tls=u.protocol==='rediss:';
-  const s=tls?require('tls').connect({host,port,servername:host}):require('net').connect({host,port}),c=line={s,q:[],dead:false};let b=Buffer.alloc(0);s.setNoDelay(true);
-  const end=e=>{if(c.dead)return;c.dead=true;s.destroy();for(const w of c.q.splice(0))w.no(e||Error('Database connection closed'))};
-  s.on('data',d=>{b=b.length?Buffer.concat([b,d]):d;let i=0,r;while(i<b.length&&(r=read(b,i))){i=r[1];const w=c.q.shift();if(w)r[0] instanceof Error?w.no(Object.assign(r[0],{reply:true})):w.ok(r[0])}b=b.subarray(i)});
-  s.on('error',end);s.on('close',()=>end());s.setTimeout(20000,()=>end());
-  if(u.password)tell(c,u.username&&u.username!=='default'?['AUTH',decodeURIComponent(u.username),decodeURIComponent(u.password)]:['AUTH',decodeURIComponent(u.password)]).catch(end);
-  const db=u.pathname.slice(1);if(/^[1-9]\d*$/.test(db))tell(c,['SELECT',db]).catch(end);return c}
-function tell(c,cmd){return new Promise((ok,no)=>{const t=setTimeout(()=>{no(Error('The database did not answer'));c.s.destroy(Error('timeout'))},5000);const w={ok:v=>{clearTimeout(t);ok(v)},no:e=>{clearTimeout(t);no(e)}};c.q.push(w);c.s.write(pack(cmd))})}
-async function redis(...cmd){
-  if(URL_()&&TOKEN()){const r=await fetch(URL_(),{method:'POST',headers:{authorization:'Bearer '+TOKEN()},body:JSON.stringify(cmd)});const j=await r.json();if(j.error)throw Error(j.error);return j.result}
-  // A resting function can wake up with a dead connection: try again once. Never repeat a save.
-  try{return await tell(open(),cmd)}catch(e){if(e.reply||cmd[0]==='EVAL')throw e;return tell(open(),cmd)}}
 // Saves only if nobody else changed the room since we read it.
 const SAVE=`if (redis.call('GET',KEYS[1]) or '')~=ARGV[1] then return 0 end
 redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[4])
 if ARGV[3]~='' then redis.call('SET',KEYS[2],ARGV[3],'EX',ARGV[4]) end
 return 1`;
 // Winner board: counts wins per browser in games with at least two people. Tokens are stored only as a fingerprint.
-const wid=t=>crypto.createHash('sha256').update(t).digest('hex').slice(0,16),pairs=v=>Array.isArray(v)?Object.fromEntries(v.flatMap((x,i)=>i%2?[]:[[x,v[i+1]]])):v||{};
 function tally(r){if(!r.st||r.st.phase!=='over'||r.tallied)return null;r.tallied=true;const win=E.champs(r.st).map(i=>r.st.players[i].id),l=r.seats.filter(s=>s.token&&!s.kicked&&r.st.players.some(p=>p.id===s.id));return l.length<2?null:l.map(s=>({id:wid(s.token),win:win.includes(s.id)&&!r.st.players.find(p=>p.id===s.id).bot,look:JSON.stringify({name:s.name,char:s.char,face:s.face,color:s.color})}))}
 async function record(l){for(const x of l){await redis('HSET','lb:n',x.id,x.look);await redis('HINCRBY','lb:g',x.id,1);if(x.win)await redis('HINCRBY','lb:w',x.id,1)}}
 async function wins(){const [n,g,w]=(await Promise.all(['lb:n','lb:g','lb:w'].map(k=>redis('HGETALL',k)))).map(pairs);return Object.keys(n).map(k=>({...(typeof n[k]==='string'?JSON.parse(n[k]):n[k]),g:+g[k]||0,w:+w[k]||0})).sort((a,b)=>b.w-a.w||a.g-b.g).slice(0,20)}
@@ -48,6 +27,7 @@ const beat=(c,seat)=>redis('HSET',kP(c),seat,Date.now());
 function due(r,now){let d=now+IDLE;const s=r.st;if(!s||s.phase==='over')return d;const pc=E.PACE[s.set.pace]||1,bots=s.players.some(p=>p.bot&&!p.out);
   if(s.phase==='auction')return Math.min(s.auction.end,bots?Math.max(now+700,r.changed+r.lag+600+900*pc):s.auction.end);
   const cur=s.players[s.turn];if(cur.bot||s.trades.some(t=>s.players[t.to].bot)||s.set.teams&&cur.cash<0&&bots)d=Math.min(d,Math.max(now+300,r.changed+r.lag+500+1300*pc));
+  for(const t of s.trades){if(t.exp)d=Math.min(d,Math.max(now+300,t.exp+50));if(t.at&&s.players[t.to].bot)d=Math.max(d,Math.min(t.at+3600,now+3600))}
   if(s.deadline)d=Math.min(d,Math.max(now+500,s.deadline+100));return d}
 function step(r,fx,now){r.gv++;r.lag=E.busy(fx,r.st.set);r.changed=now;r.steps.push({g:r.gv,fx});if(r.steps.length>12)r.steps.shift();r.st.fx=[]}
 
@@ -70,7 +50,7 @@ async function change(code,fn){for(let n=0;n<8;n++){if(n)await new Promise(r=>se
 const color=(r,want)=>{const u=r.seats.map(s=>s.color);return E.COLORS.includes(want)&&!u.includes(want)?want:E.COLORS.find(c=>!u.includes(c))};
 const looks=w=>({name:text(w.name,16)||'Player',char:E.CHARS.includes(w.char)?w.char:E.CHARS[0],face:E.FACES.includes(w.face)?w.face:E.FACES[0]});
 const say=(r,s,m)=>{r.chat.push({n:s?s.name:null,c:s?s.color:null,m});if(r.chat.length>40)r.chat.shift()};
-const pub=r=>({code:r.code,host:r.host,set:r.set,started:!!r.st,chat:r.chat,re:r.re||[],votes:r.votes||{},seats:r.seats.map(s=>({id:s.id,name:s.name,color:s.color,char:s.char,face:s.face,level:s.level,team:s.team??null,bot:!!s.bot,on:!!s.bot||(r.on||[]).includes(s.id)}))});
+const pub=r=>({code:r.code,host:r.host,set:r.set,started:!!r.st,chat:r.chat,re:r.re||[],votes:r.votes||{},wr:Object.keys(r.wr||{}).filter(k=>Date.now()-r.wr[k]<120000),seats:r.seats.map(s=>({id:s.id,name:s.name,color:s.color,char:s.char,face:s.face,level:s.level,team:s.team??null,bot:!!s.bot,on:!!s.bot||(r.on||[]).includes(s.id)}))});
 function view(r,token,gv){const s=r.seats.find(s=>s.token===token&&!s.kicked),o={v:r.v,gv:r.gv,now:Date.now(),room:pub(r),you:s?s.id:null};
   if(r.st&&gv!==r.gv){const first=r.steps.length?r.steps[0].g:0;o.st=E.hide(r.st,s?s.id:null);o.fx=gv&&gv>=first-1?r.steps.filter(x=>x.g>gv).flatMap(x=>x.fx):[]}return o}
 async function listing(r){if(!r.set.priv&&!r.st&&r.seats.length<r.set.max&&r.seats.length)await redis('HSET','public',r.code,JSON.stringify({code:r.code,n:r.seats.length,max:r.set.max,map:r.set.map,host:(r.seats.find(s=>s.id===r.host)||{}).name,at:Date.now()}));else await redis('HDEL','public',r.code)}
@@ -88,9 +68,10 @@ const DO={
   level(r,s,b,host){const x=host&&!r.st&&E.LEVELS.includes(b.level)&&r.seats.find(x=>x.id===b.id&&x.bot);if(!x)return false;x.level=b.level},
   team(r,s,b,host){const x=r.seats.find(x=>x.id===b.id);if(!s||!x||r.st||!(host||x===s)||!Number.isInteger(b.team)||b.team<0||b.team>3)return false;x.team=b.team},
   kick(r,s,b,host,now){const x=host&&r.seats.find(x=>x.id===b.id);if(!x||x===s)return false;if(r.st){const p=r.st.players.find(p=>p.id===x.id);if(!p||x.bot)return false;p.bot=x.bot=x.kicked=true;x.level=x.level||'medium';say(r,null,x.name+' was replaced by a bot');step(r,[],now)}else{r.seats=r.seats.filter(y=>y!==x);if(x.token)r.out=[...(r.out||[]),x.token].slice(-20)}},
-  start(r,s,b,host,now){if(!host||r.st)return false;const bad=E.startError(r.set,r.seats);if(bad)return bad;r.votes={};r.tallied=false;r.st=E.create(r.set,r.seats);if(r.set.timer)r.st.deadline=now+r.set.timer*1000+3000;r.steps=[];step(r,[],now)},
+  start(r,s,b,host,now){if(!host||r.st)return false;const bad=E.startError(r.set,r.seats);if(bad)return bad;r.votes={};r.wr={};r.tallied=false;r.st=E.create(r.set,r.seats);if(r.set.timer)r.st.deadline=now+r.set.timer*1000+3000;r.steps=[];step(r,[],now)},
   act(r,s,b,host,now){if(!r.st||!s)return false;const e=E.act(r.st,r.st.players.findIndex(p=>p.id===s.id),b.a,now);if(e)return e;step(r,r.st.fx,now)},
   react(r,s,b,host,now){if(!s||!Number.isInteger(b.e)||b.e<0||b.e>7||now-(s.ra||0)<1200)return false;s.ra=now;r.rn=(r.rn||0)+1;r.re=[...(r.re||[]),{n:r.rn,id:s.id,e:b.e}].slice(-6)},
+  write(r,s,b,host,now){if(!s||!r.st||!!(r.wr||{})[s.id]===!!b.on)return false;r.wr={...r.wr};if(b.on)r.wr[s.id]=now;else delete r.wr[s.id]},
   chat(r,s,b){const m=text(b.m,200);if(!s||!m)return false;say(r,s,m)},
   pace(r,s,b,host,now){if(!host||!r.st||!E.OPT.pace.includes(b.pace))return false;r.st.set.pace=r.set.pace=b.pace;step(r,[],now)},
   // Rematch: everyone votes for a map; the last vote, or the host, starts the next game.

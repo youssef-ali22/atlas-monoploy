@@ -42,17 +42,17 @@ const evText=e=>EVENTS[e.k].d(e.cc);
 
 const CARDS={treasure:[
   ['Your street-food stall goes viral',{c:120}],['You find old coins on the beach',{c:50}],['A tax refund arrives',{c:80}],['Your photo wins a travel prize',{c:100}],
-  ['You sleep well and feel lucky: keep a Roll again card',{again:1}],['You inherit a small vineyard',{c:150}],['Lost luggage: buy new clothes',{c:-60}],['Hotel minibar bill',{c:-40}],['Dentist visit abroad',{c:-100}],
+  ['You sleep well and feel lucky: keep a Roll again card',{again:1}],['A friendly dealer smiles at you: keep a Roll again card',{again:1}],['You inherit a small vineyard',{c:150}],['Lost luggage: buy new clothes',{c:-60}],['Hotel minibar bill',{c:-40}],['Dentist visit abroad',{c:-100}],
   ['It is your birthday. Everyone gives you $25',{each:25}],['You treat everyone to dinner: $20 each',{each:-20}],['Back to START',{to:0}],
-  ['The judge likes you: keep this pardon card',{pardon:1}],['Customs finds a rare fossil in your bag',{jail:1}],['Roof repairs: $30 per house, $100 per hotel or landmark',{fix:[30,100]}],['You sell your startup shares',{c:200}]],
+  ['The judge likes you: keep this pardon card',{pardon:1}],['An old friend works at the prison: keep this pardon card',{pardon:1}],['Customs finds a rare fossil in your bag',{jail:1}],['Roof repairs: $30 per house, $100 per hotel or landmark',{fix:[30,100]}],['You sell your startup shares',{c:200}]],
  surprise:[
   ['Catch the next flight: go to the nearest airport',{near:'airport'}],['Business meeting at the nearest company',{near:'company'}],['Wrong train: go back 3 spaces',{back:3}],
-  ['Sprint to START',{to:0}],['Free trip to a surprise city',{city:1}],['Expired visa: go to prison',{jail:1}],['A lucky charm: keep a Roll again card',{again:1}],['You win a camel race',{c:100}],['Speeding ticket',{c:-30}],
+  ['Sprint to START',{to:0}],['Free trip to a surprise city',{city:1}],['Expired visa: go to prison',{jail:1}],['A lucky charm: keep a Roll again card',{again:1}],['You find a card in an old suitcase: keep this Roll again card',{again:1}],['You win a camel race',{c:100}],['Speeding ticket',{c:-30}],
   ['Your film is a hit',{c:160}],['Phone falls in the sea',{c:-80}],['Safety inspection: $25 per house, $115 per hotel or landmark',{fix:[25,115]}],
   ['Keep this pardon card for a rainy day',{pardon:1}],['You host a charity gala: pay everyone $40',{each:-40}],['Bank error in your favour',{c:75}],['Holiday! Go to Vacation',{vac:1}]]};
 
 function create(set,players){
-  set=cleanSettings(set);const tm=teamsOf(set,players);let ps=players.map((p,i)=>({id:p.id,team:tm[i],name:p.name,color:p.color,char:p.char,face:p.face,bot:!!p.bot,level:LEVELS.includes(p.level)?p.level:'medium',cash:set.cash,pos:0,jail:0,cards:set.power?1:0,rolls:set.power?1:0,skip:0,out:false,owe:[],asked:0}));
+  set=cleanSettings(set);const tm=teamsOf(set,players);let ps=players.map((p,i)=>({id:p.id,team:tm[i],name:p.name,color:p.color,char:p.char,face:p.face,bot:!!p.bot,level:LEVELS.includes(p.level)?p.level:'medium',cash:set.cash,pos:0,jail:0,cards:0,rolls:0,skip:0,out:false,owe:[],asked:0}));
   if(set.shuffle)for(let i=ps.length-1;i>0;i--){const j=rnd(i+1);[ps[i],ps[j]]=[ps[j],ps[i]]}
   // teams take turns: one player from each team, then the next
   if(set.teams){const q=[];ps.forEach(p=>(q[p.team]=q[p.team]||[]).push(p));const g=q.filter(Boolean);ps=[];while(g.some(x=>x.length))g.forEach(x=>x.length&&ps.push(x.shift()))}
@@ -149,6 +149,9 @@ function nextTurn(st){st.doubles=0;st.again=false;st.flown=false;st.pend=null;
   st.phase='roll';fx(st,{k:'turn',p:st.turn})}
 function startAuction(st,t,now){st.phase='auction';st.auction={t,bid:0,by:-1,end:now+15000,bids:[]};log(st,-1,`Auction: ${tile(st,t).name}`);fx(st,{k:'auction',t})}
 function endAuction(st){const a=st.auction;st.auction=null;if(a.by>=0){pay(st,a.by,a.bid,'bank');st.own[a.t]={o:a.by,h:0,m:false};log(st,a.by,`${nm(st,a.by)} won ${tile(st,a.t).name} for $${a.bid}`);fx(st,{k:'buy',p:a.by,t:a.t,a:a.bid,won:1})}else log(st,-1,`No bids for ${tile(st,a.t).name}`);settle(st)}
+const OFFER=60000;let clock=0;// trade offers stay open for one minute
+// A log line that also shows in the list under the dice
+const say=(st,i,m)=>{log(st,i,m);fx(st,{k:'log',p:i,m})};
 function dropTrades(st){st.trades=st.trades.filter(t=>tradeOk(st,t))}
 function tradeSide(st,i,s){const p=st.players[i];if(!p||p.out||!s||!Number.isInteger(s.cash)||s.cash<0||!Number.isInteger(s.cards)||s.cards<0||s.cards>p.cards||!Array.isArray(s.props)||new Set(s.props).size!==s.props.length)return false;
   if(s.cash>Math.max(0,p.cash))return false;
@@ -170,26 +173,26 @@ function act(st,i,a,now){
   function run(){switch(a.k){
     case 'roll':{if(!mine||ph!=='roll')return 'Not your roll';if(p.cash<0)return 'Pay your debt first';
       const d=st.dice=[1+rnd(6),1+rnd(6)],dbl=d[0]===d[1];fx(st,{k:'dice',p:i,d});if(st.set.jackpot&&rnd(st.set.jackpot)===0){log(st,i,`JACKPOT! ${p.name} won $${JACKPOT}`);fx(st,{k:'jack',p:i,a:JACKPOT});gain(st,i,JACKPOT)}
-      if(p.jail){st.again=false;if(dbl){p.jail=0;log(st,i,`${p.name} rolled a double and left prison`);walk(st,d[0]+d[1])}
-        else{p.jail++;if(p.jail>3){p.jail=0;log(st,i,`${p.name} served 3 turns and paid $${BAIL}`);pay(st,i,BAIL,'pot');walk(st,d[0]+d[1])}else{log(st,i,`${p.name} stays in prison`);settle(st)}}return null}
+      if(p.jail){st.again=false;if(dbl){p.jail=0;say(st,i,`${p.name} rolled a double and left prison`);walk(st,d[0]+d[1])}
+        else{p.jail++;if(p.jail>3){p.jail=0;say(st,i,`${p.name} served 3 turns and paid $${BAIL}`);pay(st,i,BAIL,'pot');walk(st,d[0]+d[1])}else{say(st,i,`${p.name} stays in prison`);settle(st)}}return null}
       st.doubles=dbl?st.doubles+1:0;if(st.doubles===3){toJail(st,i,'3 doubles');return null}
       st.again=dbl;st.flown=false;log(st,i,`${p.name} rolled ${d[0]} + ${d[1]}`);walk(st,d[0]+d[1]);return null}
-    case 'bail':if(!mine||ph!=='roll'||!p.jail)return 'Not in prison';if(p.cash<BAIL)return 'Not enough cash';p.jail=0;pay(st,i,BAIL,'pot');log(st,i,`${p.name} paid $${BAIL} to leave prison`);return null;
-    case 'pardon':if(!mine||ph!=='roll'||!p.jail||!p.cards)return 'No pardon card';p.jail=0;p.cards--;log(st,i,`${p.name} used a pardon card`);return null;
+    case 'bail':if(!mine||ph!=='roll'||!p.jail)return 'Not in prison';if(p.cash<BAIL)return 'Not enough cash';p.jail=0;pay(st,i,BAIL,'pot');say(st,i,`${p.name} paid $${BAIL} to leave prison`);return null;
+    case 'pardon':if(!mine||ph!=='roll'||!p.jail||!p.cards)return 'No pardon card';p.jail=0;p.cards--;say(st,i,`${p.name} used a pardon card`);return null;
     case 'again':if(!mine||ph!=='end')return 'Use it after your roll, before you end your turn';if(!p.rolls)return 'No Roll again card';if(p.jail||p.skip)return 'You must rest this turn';if(p.cash<0)return 'Pay your debt first';p.rolls--;st.phase='roll';log(st,i,`${p.name} used a Roll again card`);fx(st,{k:'say',p:i,m:'plays a Roll again card',ic:'again'});return null;
     case 'choose':{if(!mine||ph!=='choose')return 'No choice now';const o=st.pend.opts[a.i];if(o==null||!Number.isInteger(a.i))return 'Bad choice';const left=st.pend.left-1;st.pend=null;p.pos=o;
-      if(a.i>0){const r=board(st).roads.find(r=>r.ids[0]===o);log(st,i,`${p.name} took the ${r.name}`)}fx(st,{k:'move',p:i,path:[o]});walk(st,left);return null}
+      if(a.i>0){const r=board(st).roads.find(r=>r.ids[0]===o);say(st,i,`${p.name} took the ${r.name}`)}fx(st,{k:'move',p:i,path:[o]});walk(st,left);return null}
     case 'buy':{if(!mine||ph!=='buy')return 'Nothing to buy';const B=tile(st,st.pend.t);if(p.cash<B.price)return 'Not enough cash';pay(st,i,B.price,'bank');st.own[st.pend.t]={o:i,h:0,m:false};log(st,i,`${p.name} bought ${B.name} for $${B.price}`);fx(st,{k:'buy',p:i,t:st.pend.t,a:B.price});settle(st);return null}
-    case 'pass':{if(!mine||ph!=='buy')return 'Nothing to pass';if(st.set.auction)startAuction(st,st.pend.t,now);else{log(st,i,`${p.name} didn't buy ${tile(st,st.pend.t).name}`);settle(st)}return null}
+    case 'pass':{if(!mine||ph!=='buy')return 'Nothing to pass';if(st.set.auction)startAuction(st,st.pend.t,now);else{say(st,i,`${p.name} didn't buy ${tile(st,st.pend.t).name}`);settle(st)}return null}
     case 'bid':{if(ph!=='auction')return 'No auction';const b=st.auction;if(!Number.isInteger(a.a)||![2,10,100].includes(a.a))return 'Bad bid';if(b.by===i)return 'You are already winning';const v=b.bid+a.a;if(p.cash<v)return 'Not enough cash';b.bid=v;b.by=i;b.end=now+8000;b.bids.unshift([i,v]);b.bids.length=Math.min(b.bids.length,6);fx(st,{k:'bid',p:i});return null}
     case 'fly':{if(!mine||ph!=='fly')return 'No flight now';if(a.t==null){settle(st);return null}const o=st.own[t];if(!T||!flights(st,i,p.pos).includes(t))return 'Pick another airport you own';if(p.cash<FLY)return 'Not enough cash';pay(st,i,FLY,'pot');st.flown=true;log(st,i,`${p.name} flew to ${T.name} for $${FLY}`);jump(st,i,t,false);settle(st);return null}
     case 'build':{if(!free)return 'Build on your own turn';if(!T||!canBuild(st,i,t))return 'You can\'t build there yet';const o=st.own[t],c=stepCost(st,t,o.h);if(p.cash<c)return 'Not enough cash';pay(st,i,c,'bank');o.h++;log(st,i,o.h===6?`${p.name} opened ${BOARD.country[T.cc][2]}, the landmark of ${cname(T.cc)}!`:`${p.name} built ${HOTEL[o.h]} in ${T.name}`);fx(st,{k:'build',p:i,t,h:o.h});return null}
-    case 'sell':{if(!free)return 'Sell on your own turn';if(!T||!canSell(st,i,t))return 'You can\'t sell that now';const o=st.own[t],v=sellValue(st,t,o.h);o.h--;log(st,i,`${p.name} sold a building in ${T.name} for $${v}`);gain(st,i,v);return null}
-    case 'mort':{if(!free)return 'Mortgage on your own turn';if(!T||!canMort(st,i,t))return 'You can\'t mortgage that';st.own[t].m=true;log(st,i,`${p.name} mortgaged ${T.name}`);gain(st,i,T.price/2);return null}
-    case 'unmort':{if(!free)return 'Do this on your own turn';const o=st.own[t];if(!T||!o||o.o!==i||!o.m)return 'Not mortgaged';const c=unmortCost(T);if(p.cash<c)return 'Not enough cash';pay(st,i,c,'bank');o.m=false;log(st,i,`${p.name} paid off ${T.name}`);return null}
-    case 'propose':{if(ph==='auction')return 'Wait for the auction';const side=s=>s&&({cash:s.cash|0,cards:s.cards|0,props:Array.isArray(s.props)?s.props.slice(0,80):[]});const tr={id:st.tid,from:i,to:a.to,give:side(a.give),get:side(a.get)};
-      if(!tr.give||!tr.get||!tradeOk(st,tr))return 'That trade isn\'t possible';if(st.trades.filter(x=>x.from===i).length>=4)return 'Too many open offers';st.tid++;st.trades.push(tr);log(st,i,`${p.name} offered ${nm(st,a.to)} a trade`);fx(st,{k:'offer',p:i,to:a.to});return null}
-    case 'accept':case 'decline':{if(a.k==='accept'&&ph==='auction')return 'Wait for the auction';const x=st.trades.find(x=>x.id===a.id);if(!x)return 'That offer is gone';if(a.k==='decline'){if(x.to!==i&&x.from!==i)return 'Not your offer';st.trades=st.trades.filter(y=>y!==x);log(st,i,x.from===i?`${p.name} withdrew an offer`:`${p.name} declined ${nm(st,x.from)}'s offer`);return null}
+    case 'sell':{if(!free)return 'Sell on your own turn';if(!T||!canSell(st,i,t))return 'You can\'t sell that now';const o=st.own[t],v=sellValue(st,t,o.h);o.h--;say(st,i,`${p.name} sold a building in ${T.name} for $${v}`);gain(st,i,v);return null}
+    case 'mort':{if(!free)return 'Mortgage on your own turn';if(!T||!canMort(st,i,t))return 'You can\'t mortgage that';st.own[t].m=true;say(st,i,`${p.name} mortgaged ${T.name}`);gain(st,i,T.price/2);return null}
+    case 'unmort':{if(!free)return 'Do this on your own turn';const o=st.own[t];if(!T||!o||o.o!==i||!o.m)return 'Not mortgaged';const c=unmortCost(T);if(p.cash<c)return 'Not enough cash';pay(st,i,c,'bank');o.m=false;say(st,i,`${p.name} paid off ${T.name}`);return null}
+    case 'propose':{if(ph==='auction')return 'Wait for the auction';const side=s=>s&&({cash:s.cash|0,cards:s.cards|0,props:Array.isArray(s.props)?s.props.slice(0,80):[]});const tr={id:st.tid,from:i,to:a.to,give:side(a.give),get:side(a.get),at:now,exp:now+OFFER+(p.bot?2600:0)};
+      if(!tr.give||!tr.get||!tradeOk(st,tr))return 'That trade isn\'t possible';if(st.trades.filter(x=>x.from===i).length>=4)return 'Too many open offers';st.tid++;st.trades.push(tr);log(st,i,`${p.name} offered ${nm(st,a.to)} a trade`);fx(st,{k:'offer',p:i,to:a.to,b:!!p.bot});return null}
+    case 'accept':case 'decline':{if(a.k==='accept'&&ph==='auction')return 'Wait for the auction';const x=st.trades.find(x=>x.id===a.id);if(!x)return 'That offer is gone';if(a.k==='decline'){if(x.to!==i&&x.from!==i)return 'Not your offer';st.trades=st.trades.filter(y=>y!==x);say(st,i,x.from===i?`${p.name} withdrew an offer`:`${p.name} declined ${nm(st,x.from)}'s offer`);return null}
       if(x.to!==i)return 'Not your offer';if(!tradeOk(st,x))return 'That trade isn\'t possible any more';st.trades=st.trades.filter(y=>y!==x);
       for(const [f,to,s] of [[x.from,x.to,x.give],[x.to,x.from,x.get]]){s.props.forEach(k=>st.own[k].o=to);st.players[f].cards-=s.cards;st.players[to].cards+=s.cards;if(s.cash){pay(st,f,s.cash,to)}}
       for(const q of[x.from,x.to])st.players[q].deals=(st.players[q].deals||0)+1;log(st,i,`${nm(st,x.from)} and ${p.name} made a trade`);fx(st,{k:'deal',p:x.from,to:i});return null}
@@ -217,7 +220,7 @@ function raise(st,i){const mineT=Object.keys(st.own).map(Number).filter(t=>st.ow
 // What a bot would do right now, or null. calm=true: the cautious autopilot for absent people.
 function think(st,i,calm){const p=st.players[i];if(!p||p.out||st.phase==='over')return null;const lv=p.level||'medium';
   if(st.phase==='auction'){if(calm)return null;const a=st.auction;if(a.by===i||a.by>=0&&same(st,a.by,i))return null;const T=tile(st,a.t),lim=Math.min(p.cash-(lv==='easy'?250:60),worth(st,i,a.t)*({easy:.55,medium:1,hard:1.12}[lv])*(.8+((i*37+a.t*13+st.round*7)%30)/100));const g=lim-a.bid;return g>=130?{k:'bid',a:100}:g>=12?{k:'bid',a:10}:g>=2?{k:'bid',a:2}:null}
-  if(!calm){const x=st.trades.find(x=>x.to===i);if(x)return tradeScore(st,i,x)>({easy:-50,medium:15,hard:25}[lv])&&p.cash-x.get.cash+x.give.cash>=0?{k:'accept',id:x.id}:{k:'decline',id:x.id}}
+  if(!calm){const x=st.trades.find(x=>x.to===i&&!(clock-x.at<(st.players[x.from].bot?6500:3500)));if(x)return tradeScore(st,i,x)>({easy:-50,medium:15,hard:25}[lv])&&p.cash-x.get.cash+x.give.cash>=0?{k:'accept',id:x.id}:{k:'decline',id:x.id}}
   if(!calm&&st.set.teams&&st.turn!==i){const q=st.players[st.turn];if(q.cash<0&&same(st,i,st.turn)&&p.cash+q.cash>=250)return{k:'gift',to:st.turn,a:-q.cash}}
   if(st.turn!==i)return null;
   if(!calm&&st.set.teams&&st.phase==='roll'&&p.cash>700){const j=alive(st).find(j=>j!==i&&st.players[j].jail&&same(st,i,j));if(j!=null)return{k:'free',to:j}}
@@ -249,7 +252,8 @@ function idea(st,i){const p=st.players[i];for(const cc of board(st).countries){c
 // Runs a bot step and remembers when a bot last made an offer, so it does not nag.
 function botStep(st,i,now,calm){const a=think(st,i,calm);if(!a)return null;if(a.k==='propose')st.players[i].asked=st.round;const e=act(st,i,a,now);if(e&&a.k==='propose')return e;return e||a}
 // Called on a clock. Returns true when it changed the game. delay: ms since the last change.
-function tick(st,now,since,away){if(st.phase==='over')return false;
+function tick(st,now,since,away){clock=now;if(st.phase==='over')return false;
+  const late=st.trades.filter(x=>x.exp&&now>=x.exp);if(late.length){st.fx=[];st.trades=st.trades.filter(x=>!late.includes(x));for(const x of late)say(st,x.from,`${nm(st,x.from)}'s offer to ${nm(st,x.to)} ran out of time`);return true}
   if(st.phase==='auction'&&now>=st.auction.end){st.fx=[];endAuction(st);checkMissions(st);st.deadline=st.set.timer?now+st.set.timer*1000+4000:0;return true}
   const isBot=i=>st.players[i].bot;const pc=PACE[st.set.pace]||1,wait=st.phase==='auction'?600+900*pc:500+1300*pc;
   if(since>=wait)for(const i of alive(st))if(isBot(i)&&(st.phase!=='auction'||rnd(3)===0)){const r=botStep(st,i,now);if(r&&typeof r==='object')return true}
@@ -258,13 +262,13 @@ function tick(st,now,since,away){if(st.phase==='over')return false;
   return false}
 // How long the walking, dice and card animations take, so bots wait for them.
 const PACE={relaxed:1,normal:.6,fast:.3};
-const TIME={dice:1700,step:360,fly:1500,say:2800,rent:3000,card:4600,event:4400,buy:1700,jail:2600,land:1500,deal:2200,gift:2200,jack:5200,bust:2600};
-function busy(fx,set){let t=0;fx=fx||[];fx.forEach((f,i)=>{t+=f.k==='move'?f.path.length*TIME.step:f.k==='jail'?TIME.fly+TIME.jail:f.k==='land'&&told(fx,i)?500:TIME[f.k]||0});return t*(PACE[set&&set.pace]||1)}
+const TIME={dice:1700,step:360,fly:1500,say:2800,rent:3000,card:4600,event:4400,buy:1700,jail:2600,land:1500,deal:2200,gift:2200,jack:5200,offer:2600,bust:2600};
+function busy(fx,set){let t=0;fx=fx||[];fx.forEach((f,i)=>{t+=f.k==='offer'?(f.b?2600:0):f.k==='move'?f.path.length*TIME.step:f.k==='jail'?TIME.fly+TIME.jail:f.k==='land'&&told(fx,i)?500:TIME[f.k]||0});return t*(PACE[set&&set.pace]||1)}
 // A landing needs no message of its own when something bigger follows it.
 const told=(fx,i)=>fx.slice(i+1).some(f=>['say','rent','card','jail','land','jack'].includes(f.k));
 // After a game: who won, and which map the votes chose (a tie is settled by chance).
 const champs=st=>st.over?st.players.map((p,i)=>i).filter(i=>i===st.over.w||st.over.team!=null&&st.players[i].team===st.over.team):[];
 function votedMap(votes,cur){const c={};for(const m of Object.values(votes||{}))if(OPT.map.includes(m))c[m]=(c[m]||0)+1;const ks=Object.keys(c);if(!ks.length)return cur;const top=Math.max(...Object.values(c));return pick(ks.filter(k=>c[k]===top))}
-const api={champs,votedMap,BV,JACKPOT,MISSIONS,hide,TEAMS,same,shares,teamsOf,startError,flights,busy,told,PACE,TIME,FACES,LEVELS,BOARD,COLORS,CHARS,DEFAULTS,OPT,FLY,BAIL,EVENTS,evText,cleanSettings,create,act,tick,think,rentOf,wealth,groupOf,ownsAll,countType,canBuild,canSell,canMort,stepCost,sellValue,unmortCost,evOn,tradeOk,alive,board,tile,rnd};
+const api={OFFER,champs,votedMap,BV,JACKPOT,MISSIONS,hide,TEAMS,same,shares,teamsOf,startError,flights,busy,told,PACE,TIME,FACES,LEVELS,BOARD,COLORS,CHARS,DEFAULTS,OPT,FLY,BAIL,EVENTS,evText,cleanSettings,create,act,tick,think,rentOf,wealth,groupOf,ownsAll,countType,canBuild,canSell,canMort,stepCost,sellValue,unmortCost,evOn,tradeOk,alive,board,tile,rnd};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.ENGINE=api;
 })(typeof self!=='undefined'?self:globalThis);

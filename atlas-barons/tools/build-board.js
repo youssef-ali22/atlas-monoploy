@@ -28,9 +28,10 @@ const MAPS={
  wild:{name:'Wild Horizon',tag:'Jungles, peaks and coasts of the Americas',cc:['pe','co','cl','ar','mx','br','ca','us'],n:[1,3,2,3,3,2,2,3],air:['Panama','Quito','Havana','San José'],co:[['Falls Power','bolt'],['Coast Oil','drop']],road:['Jungle path',['Waterfall',20],['Rope toll',-40],['Camp fire',30]]}};
 const CORNERS=[{t:'start',name:'START'},{t:'prison',name:'Prison'},{t:'vacation',name:'Vacation'},{t:'jail',name:'Go to prison'}];
 const T={t:'treasure',name:'Treasure'},S={t:'surprise',name:'Surprise'},TAX={t:'tax',name:'Income tax',pct:10},LUX={t:'tax',name:'Luxury tax',amt:75};
-const RT=[[60,2,10,30,90,160,250,50],[100,6,30,90,270,400,550,50],[140,10,50,150,450,625,750,100],[180,14,70,200,550,750,950,100],[220,18,90,250,700,875,1050,150],[260,22,110,330,800,975,1150,150],[300,26,130,390,900,1100,1275,200],[350,35,175,500,1100,1300,1500,200],[400,50,200,600,1400,1700,2000,200]];
-function rents(p){let i=0;while(i<RT.length-2&&RT[i+1][0]<p)i++;const a=RT[i],b=RT[i+1],k=Math.min(1,(p-a[0])/(b[0]-a[0]));
- const v=a.map((x,j)=>x+(b[j]-x)*k);const r=v.slice(1,7).map((x,j)=>j?Math.round(x/5)*5:Math.round(x));r.push(Math.round(r[5]*1.6/10)*10);return{rent:r,house:Math.round(v[7]*.7/5)*5}}
+// Rent rises in even steps, as a share of the price: empty, 1-4 houses, hotel, landmark. A house costs about a third of the price.
+const STEP=(process.env.STEP||'.12,.55,1.25,2.1,3.05,4.1,6').split(',').map(Number);
+const near=x=>x<20?Math.max(2,Math.round(x)):Math.round(x/5)*5;
+const rents=p=>({rent:STEP.map(k=>near(p*k)),house:Math.max(20,Math.round(p*.34/5)*5)});
 function build(key){const m=MAPS[key];
  const city=k=>{const cc=m.cc[k],b=60+Math.round(k/7*31)*10;const L=LAND[cc][2].slice(-m.n[k]);return L.map((name,i)=>{const price=b+(i===L.length-1?(k===7?40:k?20:0):0);return{t:'city',cc,name,price,...rents(price)}})};
  const air=i=>({t:'airport',name:m.air[i]+' Airport',price:200}),co=i=>({t:'company',name:m.co[i][0],ic:m.co[i][1],price:150});

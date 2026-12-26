@@ -17,7 +17,7 @@ const text=(s,n)=>String(s??'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066
 const send=(ws,o)=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
 const BOTS=['Nadia','Omar','Lucía','Kenji','Priya','Mateo','Ingrid','Tariq','Zoe','Femi'];
 
-const pub=r=>({code:r.code,host:r.host,set:r.set,started:!!r.st,chat:r.chat.slice(-40),votes:r.votes||{},seats:r.seats.map(s=>({id:s.id,name:s.name,color:s.color,char:s.char,face:s.face,level:s.level,team:s.team??null,bot:!!s.bot,on:!!(s.bot||s.ws),ready:true}))});
+const pub=r=>({code:r.code,host:r.host,set:r.set,started:!!r.st,chat:r.chat.slice(-40),votes:r.votes||{},wr:r.seats.filter(s=>s.wr).map(s=>s.id),seats:r.seats.map(s=>({id:s.id,name:s.name,color:s.color,char:s.char,face:s.face,level:s.level,team:s.team??null,bot:!!s.bot,on:!!(s.bot||s.ws),ready:true}))});
 const all=(r,o)=>{const m=JSON.stringify(o);for(const w of r.socks)if(w.readyState===1)w.send(m)};
 const sendRoom=r=>{for(const w of r.socks)send(w,{t:'room',room:pub(r),you:w.seat?w.seat.id:null})};
 const game=(r,fx,w)=>({t:'game',st:E.hide(r.st,w.seat?w.seat.id:null),fx,now:Date.now()});
@@ -66,6 +66,7 @@ const H={
   rematch(ws){const r=ws.room;if(host(ws)&&r.st&&r.st.phase==='over')rematch(r,ws)},
   act(ws,m){const r=ws.room,s=ws.seat;if(!r||!r.st||!s)return;const i=r.st.players.findIndex(p=>p.id===s.id);const e=E.act(r.st,i,m.a,Date.now());if(e)send(ws,{t:'err',m:e});else{r.st.lag=E.busy(r.st.fx,r.st.set);pushGame(r)}},
   react(ws,m){const r=ws.room,s=ws.seat,now=Date.now();if(!r||!s||!Number.isInteger(m.e)||m.e<0||m.e>7||now-(s.ra||0)<1200)return;s.ra=now;all(r,{t:'re',id:s.id,e:m.e})},
+  write(ws,m){const r=ws.room,s=ws.seat;if(!r||!s||!r.st||!!s.wr===!!m.on)return;s.wr=!!m.on;all(r,{t:'wr',wr:r.seats.filter(s=>s.wr).map(s=>s.id)})},
   chat(ws,m){const r=ws.room,s=ws.seat,x=text(m.m,200);if(r&&s&&x)say(r,s,x)},
   again(ws){const r=ws.room;if(!host(ws)||!r.st||r.st.phase!=='over')return;r.votes={};r.st=null;r.seats=r.seats.filter(s=>(s.bot&&!s.kicked)||s.ws);sendRoom(r)},
   ping(ws){send(ws,{t:'pong'})}};

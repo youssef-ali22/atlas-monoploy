@@ -10,7 +10,7 @@
 <body>
 <div id="home" class="screen"><div id="homebg" class="homebg" aria-hidden="true"></div>
   <main class="homebox"><h1>Atlas Barons</h1><p class="tag">Buy the world, one city at a time.</p>
-    <section class="panel"><div class="who"><div id="myface"></div><div class="grow"><label for="nick">Your name</label><input id="nick" maxlength="16" autocomplete="off" placeholder="Player"><button id="whobtn" data-do="look">Change character</button></div></div>
+    <section class="panel"><div class="who"><div id="myface"></div><div class="grow"><label for="nick">Your name</label><input id="nick" maxlength="16" autocomplete="off" placeholder="Player"><div class="row"><button id="whobtn" data-do="look">Change character</button><button id="signbtn" data-do="account">Sign in</button></div></div></div>
       <div id="lookpanel" hidden><div id="looktabs" class="two"></div><div id="chars" role="group" aria-label="Character"></div><div id="colors" role="group" aria-label="Colour"></div></div></section>
     <section id="homeacts"></section></main></div>
 <div id="maps" class="screen" hidden></div>
@@ -18,7 +18,7 @@
 <div id="game" hidden>
   <div id="mapwrap"><div id="topbar"></div><div id="players"></div>
     <div id="boardbox"><svg id="map" role="img" aria-label="Game board"></svg>
-      <div id="middle"><div id="here"></div><div id="dice" aria-hidden="true"></div><div id="below"><div id="acts"></div><div id="zone"><div id="deal"></div><div id="msg" aria-live="polite"></div></div></div></div></div></div>
+      <div id="middle"><div id="offers"></div><div id="here"></div><div id="dice" aria-hidden="true"></div><div id="below"><div id="acts"></div><div id="zone"><div id="deal"></div></div><div id="feed" aria-live="polite" aria-label="What happened"></div></div></div></div></div>
   <footer id="bar"><div id="props" aria-label="Your properties"></div>
     <nav id="tabs"><button data-tab="trades">Trades</button><button data-tab="log">Log</button><button data-tab="chat" id="chattab">Chat</button><button data-do="menu">Menu</button><button data-do="react" id="reactb" aria-label="Send a reaction">😊</button></nav></footer>
   <div id="reacts" hidden></div>
