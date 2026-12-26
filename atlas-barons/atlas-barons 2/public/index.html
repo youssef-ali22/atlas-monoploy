@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Atlas Barons</title>
+<meta name="claude:search" content="Atlas Barons is a multiplayer property-trading board game in the family of Monopoly and Rich Up, with four themed maps: Desert Kings, Crown Cities, Neon Lanterns and Wild Horizon. Players roll dice, buy cities, build houses, hotels and landmarks, trade, bid in auctions, fly between airports and choose side roads. It has teams, bots, pass and play on one device, room settings and colourful characters.">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Atlas Barons"><meta name="theme-color" content="#1a1433">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23ff6b4a'/%3E%3Ccircle cx='13' cy='13' r='4' fill='%23fff'/%3E%3Ccircle cx='27' cy='27' r='4' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css"></head>
+<body>
+<div id="home" class="screen"><div id="homebg" class="homebg" aria-hidden="true"></div>
+  <main class="homebox"><h1>Atlas Barons</h1><p class="tag">Buy the world, one city at a time.</p>
+    <section class="panel"><div class="who"><div id="myface"></div><div class="grow"><label for="nick">Your name</label><input id="nick" maxlength="16" autocomplete="off" placeholder="Player"><button id="whobtn" data-do="look">Change character</button></div></div>
+      <div id="lookpanel" hidden><div id="looktabs" class="two"></div><div id="chars" role="group" aria-label="Character"></div><div id="colors" role="group" aria-label="Colour"></div></div></section>
+    <section id="homeacts"></section></main></div>
+<div id="maps" class="screen" hidden></div>
+<div id="lobby" class="screen" hidden></div>
+<div id="game" hidden>
+  <div id="mapwrap"><div id="topbar"></div><div id="players"></div>
+    <div id="boardbox"><svg id="map" role="img" aria-label="Game board"></svg>
+      <div id="middle"><div id="here"></div><div id="dice" aria-hidden="true"></div><div id="below"><div id="acts"></div><div id="zone"><div id="deal"></div><div id="msg" aria-live="polite"></div></div></div></div></div></div>
+  <footer id="bar"><div id="props" aria-label="Your properties"></div>
+    <nav id="tabs"><button data-tab="trades">Trades</button><button data-tab="log">Log</button><button data-tab="chat" id="chattab">Chat</button><button data-do="menu">Menu</button><button data-do="react" id="reactb" aria-label="Send a reaction">😊</button></nav></footer>
+  <div id="reacts" hidden></div>
+</div>
+<div id="turn"><svg viewBox="0 0 60 60" width="84" aria-hidden="true"><rect x="18" y="6" width="24" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="3.500"/><path d="M27 44h6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><h2>Turn your phone upright</h2><p>The board is made for an upright screen.</p></div>
+<div id="wins"><div id="panel" class="dlg" hidden><div class="dhead"><h2 id="ptitle"></h2><button class="x" data-do="panelx" aria-label="Close">✕</button></div><div id="tabbody"></div>
+    <form id="chatbox" hidden><div id="chatlog"></div><div class="row"><input id="chatin" maxlength="200" placeholder="Message everyone" aria-label="Message" autocomplete="off"><button>Send</button></div></form></div><div id="modal" hidden></div></div><div id="toast" role="status"></div>
+<script src="board.js"></script><script src="flags.js"></script><script src="engine.js"></script><script src="art.js"></script><script src="themes.js"></script><script src="game.js"></script>
+</body></html>

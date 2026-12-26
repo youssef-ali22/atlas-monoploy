@@ -1,0 +1,2 @@
+// Checks that harder bots really win more: one of each level per game.
+const E=require('../public/engine.js');const w={easy:0,medium:0,hard:0};for(let g=0;g<(+process.argv[2]||60);g++){const st=E.create({max:8},E.LEVELS.map(l=>({id:l,name:l,bot:true,level:l,char:'king',color:'#000000'})));let now=0;for(let k=0;k<25000&&st.phase!=='over';k++)E.tick(st,now+=2100,2100);if(st.over)w[st.players[st.over.w].level]++}console.log('wins',w);
